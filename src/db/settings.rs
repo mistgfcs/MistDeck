@@ -3,7 +3,8 @@ use rusqlite::params;
 
 use crate::i18n::Language;
 use crate::model::{
-    CameraSyncSettings, DateField, DateGranularity, DisplaySettings, SortBy, ViewMode, WatchFolder,
+    CameraSyncSettings, DateField, DateGranularity, DisplaySettings, SavedWindowMode, SortBy,
+    ViewMode, WatchFolder, WindowGeometry,
 };
 
 use super::{Database, now_unix_secs};
@@ -211,6 +212,81 @@ impl Database {
                     if settings.show_inspector { "1" } else { "0" }.to_string(),
                 ),
                 ("language", settings.language.as_str().to_string()),
+            ];
+            for (k, v) in pairs {
+                stmt.execute(params![k, v])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn load_window_geometry(&self) -> Option<WindowGeometry> {
+        let mut x: Option<f32> = None;
+        let mut y: Option<f32> = None;
+        let mut width: Option<f32> = None;
+        let mut height: Option<f32> = None;
+        let mut mode = SavedWindowMode::Windowed;
+        let mut display_uuid: Option<String> = None;
+
+        let mut stmt = self
+            .conn
+            .prepare("SELECT key, value FROM app_settings WHERE key LIKE 'window_%'")
+            .ok()?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+            .ok()?;
+
+        for row in rows.flatten() {
+            let (k, v) = row;
+            match k.as_str() {
+                "window_x" => x = v.parse::<f32>().ok(),
+                "window_y" => y = v.parse::<f32>().ok(),
+                "window_width" => width = v.parse::<f32>().ok(),
+                "window_height" => height = v.parse::<f32>().ok(),
+                "window_mode" => {
+                    if let Some(m) = SavedWindowMode::from_str_key(&v) {
+                        mode = m;
+                    }
+                }
+                "window_display_uuid" => {
+                    let trimmed = v.trim();
+                    if !trimmed.is_empty() {
+                        display_uuid = Some(trimmed.to_string());
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        let geom = WindowGeometry {
+            x: x?,
+            y: y?,
+            width: width?,
+            height: height?,
+            mode,
+            display_uuid,
+        };
+        geom.is_valid().then_some(geom)
+    }
+
+    pub fn save_window_geometry(&mut self, geom: &WindowGeometry) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        {
+            let mut stmt = tx.prepare(
+                "INSERT INTO app_settings (key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            )?;
+            let pairs = [
+                ("window_x", format!("{:.1}", geom.x)),
+                ("window_y", format!("{:.1}", geom.y)),
+                ("window_width", format!("{:.1}", geom.width)),
+                ("window_height", format!("{:.1}", geom.height)),
+                ("window_mode", geom.mode.as_str().to_string()),
+                (
+                    "window_display_uuid",
+                    geom.display_uuid.clone().unwrap_or_default(),
+                ),
             ];
             for (k, v) in pairs {
                 stmt.execute(params![k, v])?;

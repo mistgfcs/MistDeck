@@ -377,6 +377,54 @@ impl Default for DisplaySettings {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum SavedWindowMode {
+    #[default]
+    Windowed,
+    Maximized,
+    Fullscreen,
+}
+
+impl SavedWindowMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SavedWindowMode::Windowed => "windowed",
+            SavedWindowMode::Maximized => "maximized",
+            SavedWindowMode::Fullscreen => "fullscreen",
+        }
+    }
+
+    pub fn from_str_key(s: &str) -> Option<Self> {
+        match s {
+            "windowed" => Some(SavedWindowMode::Windowed),
+            "maximized" => Some(SavedWindowMode::Maximized),
+            "fullscreen" => Some(SavedWindowMode::Fullscreen),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct WindowGeometry {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub mode: SavedWindowMode,
+    pub display_uuid: Option<String>,
+}
+
+impl WindowGeometry {
+    pub fn is_valid(&self) -> bool {
+        self.x.is_finite()
+            && self.y.is_finite()
+            && self.width.is_finite()
+            && self.height.is_finite()
+            && self.width >= 320.0
+            && self.height >= 240.0
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SmartFilter {
     All,

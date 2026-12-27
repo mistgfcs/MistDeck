@@ -27,11 +27,12 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc;
+use std::time::Duration;
 
 use gpui::{
-    App, Bounds, Context, CursorStyle, Entity, ExternalPaths, FocusHandle, Focusable, KeyBinding,
-    ListAlignment, ListState, MouseButton, MouseMoveEvent, Pixels, Point, ScrollHandle,
-    Subscription, Window, actions, div, prelude::*, px, rgb, size,
+    App, Bounds, Context, CursorStyle, DisplayId, Entity, ExternalPaths, FocusHandle, Focusable,
+    KeyBinding, ListAlignment, ListState, MouseButton, MouseMoveEvent, Pixels, Point, ScrollHandle,
+    Subscription, Task, Window, WindowBounds, actions, div, point, prelude::*, px, rgb, size,
 };
 
 use crate::auto_import::default_camera_dest_dir;
@@ -40,8 +41,8 @@ use crate::i18n::Language;
 use crate::importer::{ImportPhase, ImportUpdate};
 use crate::model::{
     CameraSyncSettings, DateField, DateGranularity, DiskFolderEntry, FilterState, Folder,
-    ImageRecord, LibraryStats, ManageViewTab, SortBy, Tag, TagGroup, TagGroupFilter, ViewMode,
-    WatchFolder, parse_hex_rgb, rgb_to_hsv,
+    ImageRecord, LibraryStats, ManageViewTab, SavedWindowMode, SortBy, Tag, TagGroup,
+    TagGroupFilter, ViewMode, WatchFolder, WindowGeometry, parse_hex_rgb, rgb_to_hsv,
 };
 use image_cache::LruImageCache;
 use scrollbar::ScrollbarDrag;
@@ -265,6 +266,9 @@ pub struct MistDeckApp {
     pub title_input: Entity<TextInput>,
     pub url_input: Entity<TextInput>,
     pub note_input: Entity<TextInput>,
+    pub pending_window_geometry: Option<WindowGeometry>,
+    pub last_saved_window_geometry: Option<WindowGeometry>,
+    pub window_bounds_save_task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -558,6 +562,7 @@ impl MistDeckApp {
             }
         }));
 
+        let initial_window_geometry = db.load_window_geometry();
         let mut camera_sync = db.load_camera_sync_settings();
         if camera_sync.dest_dir.is_empty() {
             camera_sync.dest_dir = default_camera_dest_dir();
@@ -683,6 +688,9 @@ impl MistDeckApp {
             title_input,
             url_input,
             note_input,
+            pending_window_geometry: None,
+            last_saved_window_geometry: initial_window_geometry,
+            window_bounds_save_task: None,
             _subscriptions: subs,
         };
 
@@ -1019,6 +1027,177 @@ impl Render for MistDeckApp {
     }
 }
 
+impl MistDeckApp {
+    pub fn save_window_geometry_now(&mut self, geom: WindowGeometry) {
+        self.pending_window_geometry = None;
+        if self.last_saved_window_geometry.as_ref() == Some(&geom) {
+            return;
+        }
+        if let Err(err) = self.db.save_window_geometry(&geom) {
+            log::warn!("failed to save window geometry: {err:#}");
+        } else {
+            self.last_saved_window_geometry = Some(geom);
+        }
+    }
+
+    pub fn flush_pending_window_geometry(&mut self) {
+        if let Some(geom) = self.pending_window_geometry.take() {
+            self.save_window_geometry_now(geom);
+        }
+    }
+
+    pub fn install_window_bounds_observer(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let obs_sub = cx.observe_window_bounds(window, |this, window, cx| {
+            let Some(geom) = capture_window_geometry(window, cx) else {
+                return;
+            };
+            this.pending_window_geometry = Some(geom);
+            this.window_bounds_save_task = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor()
+                    .timer(Duration::from_millis(300))
+                    .await;
+                let _ = this.update(cx, |app, _| app.flush_pending_window_geometry());
+            }));
+        });
+        let quit_sub = cx.on_app_quit(|this, _| {
+            this.flush_pending_window_geometry();
+            async {}
+        });
+        self._subscriptions.push(obs_sub);
+        self._subscriptions.push(quit_sub);
+
+        let weak = cx.weak_entity();
+        window.on_window_should_close(cx, move |window, cx| {
+            let geom = capture_window_geometry(window, cx);
+            let _ = weak.update(cx, |app, _| {
+                if let Some(g) = geom {
+                    app.save_window_geometry_now(g);
+                } else {
+                    app.flush_pending_window_geometry();
+                }
+            });
+            true
+        });
+    }
+}
+
+fn round_1(val: f32) -> f32 {
+    (val * 10.0).round() / 10.0
+}
+
+fn capture_window_geometry(window: &Window, cx: &App) -> Option<WindowGeometry> {
+    let (bounds, mode) = match window.window_bounds() {
+        WindowBounds::Windowed(b) => (b, SavedWindowMode::Windowed),
+        WindowBounds::Maximized(b) => (b, SavedWindowMode::Maximized),
+        WindowBounds::Fullscreen(b) => (b, SavedWindowMode::Fullscreen),
+    };
+    let display_uuid = window
+        .display(cx)
+        .and_then(|d| d.uuid().ok())
+        .map(|u| u.to_string());
+    let geom = WindowGeometry {
+        x: round_1(bounds.origin.x.as_f32()),
+        y: round_1(bounds.origin.y.as_f32()),
+        width: round_1(bounds.size.width.as_f32()),
+        height: round_1(bounds.size.height.as_f32()),
+        mode,
+        display_uuid,
+    };
+    geom.is_valid().then_some(geom)
+}
+
+fn rect_intersects_display(rect: (f32, f32, f32, f32), disp: (f32, f32, f32, f32)) -> bool {
+    const MIN_OVERLAP: f32 = 40.0;
+    let (rx, ry, rw, rh) = rect;
+    let (dx, dy, dw, dh) = disp;
+    let overlap_x = (rx + rw).min(dx + dw) - rx.max(dx);
+    let overlap_y = (ry + rh).min(dy + dh) - ry.max(dy);
+    overlap_x >= MIN_OVERLAP && overlap_y >= MIN_OVERLAP
+}
+
 pub fn default_window_bounds(cx: &mut App) -> gpui::Bounds<Pixels> {
     gpui::Bounds::centered(None, size(px(1360.0), px(860.0)), cx)
+}
+
+pub fn resolve_initial_window_options(
+    saved: Option<&WindowGeometry>,
+    cx: &mut App,
+) -> (WindowBounds, Option<DisplayId>) {
+    let Some(g) = saved.filter(|g| g.is_valid()) else {
+        return (WindowBounds::Windowed(default_window_bounds(cx)), None);
+    };
+
+    let saved_rect = (g.x, g.y, g.width, g.height);
+    let displays = cx.displays();
+    let matched_display = g
+        .display_uuid
+        .as_deref()
+        .and_then(|uuid| {
+            displays
+                .iter()
+                .find(|d| d.uuid().ok().as_ref().is_some_and(|u| u.to_string() == uuid))
+        })
+        .or_else(|| {
+            displays.iter().find(|d| {
+                let b = d.bounds();
+                rect_intersects_display(
+                    saved_rect,
+                    (
+                        b.origin.x.as_f32(),
+                        b.origin.y.as_f32(),
+                        b.size.width.as_f32(),
+                        b.size.height.as_f32(),
+                    ),
+                )
+            })
+        });
+
+    let (bounds, display_id) = if let Some(disp) = matched_display {
+        let b = disp.bounds();
+        let disp_rect = (
+            b.origin.x.as_f32(),
+            b.origin.y.as_f32(),
+            b.size.width.as_f32(),
+            b.size.height.as_f32(),
+        );
+        let disp_id = Some(disp.id());
+        if rect_intersects_display(saved_rect, disp_rect) {
+            (
+                Bounds::new(point(px(g.x), px(g.y)), size(px(g.width), px(g.height))),
+                disp_id,
+            )
+        } else {
+            let w = g.width.min(disp_rect.2.max(320.0));
+            let h = g.height.min(disp_rect.3.max(240.0));
+            (Bounds::centered(disp_id, size(px(w), px(h)), cx), disp_id)
+        }
+    } else {
+        let fallback_size = size(px(g.width), px(g.height));
+        (Bounds::centered(None, fallback_size, cx), None)
+    };
+
+    let wb = match g.mode {
+        SavedWindowMode::Windowed => WindowBounds::Windowed(bounds),
+        SavedWindowMode::Maximized => WindowBounds::Maximized(bounds),
+        SavedWindowMode::Fullscreen => WindowBounds::Fullscreen(bounds),
+    };
+    (wb, display_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rect_intersects_display;
+
+    #[test]
+    fn rect_intersects_display_checks_min_overlap() {
+        let disp = (0.0, 0.0, 1920.0, 1080.0);
+        assert!(rect_intersects_display((100.0, 100.0, 800.0, 600.0), disp));
+        assert!(rect_intersects_display((1880.0, 1040.0, 800.0, 600.0), disp));
+        assert!(!rect_intersects_display((1890.0, 100.0, 800.0, 600.0), disp));
+        assert!(!rect_intersects_display((-900.0, 100.0, 800.0, 600.0), disp));
+    }
 }

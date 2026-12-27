@@ -715,4 +715,54 @@ mod tests {
         assert_eq!(removed, 2);
         assert_eq!(db.list_disk_folders().unwrap().len(), 1);
     }
+
+    #[test]
+    fn window_geometry_roundtrip_and_invalid_handling() {
+        use crate::model::{SavedWindowMode, WindowGeometry};
+
+        let (_dir, mut db) = temp_db();
+        assert!(db.load_window_geometry().is_none());
+
+        let windowed = WindowGeometry {
+            x: 120.5,
+            y: 80.0,
+            width: 1280.0,
+            height: 720.0,
+            mode: SavedWindowMode::Windowed,
+            display_uuid: Some("display-uuid-1".to_string()),
+        };
+        db.save_window_geometry(&windowed).unwrap();
+        assert_eq!(db.load_window_geometry(), Some(windowed));
+
+        let maximized = WindowGeometry {
+            x: 40.0,
+            y: 50.0,
+            width: 1400.0,
+            height: 900.0,
+            mode: SavedWindowMode::Maximized,
+            display_uuid: None,
+        };
+        db.save_window_geometry(&maximized).unwrap();
+        assert_eq!(db.load_window_geometry(), Some(maximized));
+
+        let too_small = WindowGeometry {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 100.0,
+            mode: SavedWindowMode::Windowed,
+            display_uuid: None,
+        };
+        db.save_window_geometry(&too_small).unwrap();
+        assert!(db.load_window_geometry().is_none());
+
+        db.conn
+            .execute(
+                "INSERT INTO app_settings (key, value) VALUES ('window_width', 'nan')
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                [],
+            )
+            .unwrap();
+        assert!(db.load_window_geometry().is_none());
+    }
 }
