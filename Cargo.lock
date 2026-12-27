@@ -3121,6 +3121,7 @@ dependencies = [
  "anyhow",
  "chrono",
  "directories",
+ "embed-resource",
  "env_logger",
  "gpui",
  "gpui_platform",

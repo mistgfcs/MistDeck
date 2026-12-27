@@ -1,6 +1,17 @@
-use gpui::{IntoElement, Styled, px, rgb, svg};
+use std::sync::{Arc, OnceLock};
 
-pub const ICON_APP_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="14" height="14" rx="3" stroke="currentColor" stroke-width="1.8" opacity="0.5"/><rect x="6" y="3" width="15" height="15" rx="3" fill="currentColor" opacity="0.18" stroke="currentColor" stroke-width="1.8"/><path d="M9 14l3-3.5 2.5 2.5 2-2 2.5 3H9z" fill="currentColor"/><circle cx="11.5" cy="8" r="1.4" fill="currentColor"/></svg>"#;
+use gpui::{Image, ImageFormat, IntoElement, Styled, px, rgb, svg};
+
+pub fn app_icon_image() -> Arc<Image> {
+    static ICON: OnceLock<Arc<Image>> = OnceLock::new();
+    ICON.get_or_init(|| {
+        Arc::new(Image::from_bytes(
+            ImageFormat::Png,
+            include_bytes!("../../assets/app-icon.png").to_vec(),
+        ))
+    })
+    .clone()
+}
 
 pub const ICON_TAG_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82Z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>"#;
 

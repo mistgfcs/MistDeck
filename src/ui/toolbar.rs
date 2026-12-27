@@ -1,8 +1,11 @@
-use gpui::{Context, MouseButton, Window, WindowControlArea, canvas, div, prelude::*, px, rgb};
+use gpui::{
+    Context, MouseButton, ObjectFit, Window, WindowControlArea, canvas, div, img, prelude::*, px,
+    rgb,
+};
 
 use super::icons::{
-    ICON_APP_SVG, ICON_DISPLAY_SVG, ICON_EYEDROPPER_SVG, ICON_FILTER_SVG, ICON_INSPECTOR_SVG,
-    ICON_TAG_SVG, icon_svg,
+    ICON_DISPLAY_SVG, ICON_EYEDROPPER_SVG, ICON_FILTER_SVG, ICON_INSPECTOR_SVG, ICON_TAG_SVG,
+    app_icon_image, icon_svg,
 };
 use super::{MistDeckApp, TagPickerMode, theme};
 
@@ -58,7 +61,12 @@ impl MistDeckApp {
                                 .border_color(rgb(theme::BORDER))
                         }
                     })
-                    .child(icon_svg(ICON_APP_SVG, 18.0, theme::ACCENT))
+                    .child(
+                        img(app_icon_image())
+                            .size(px(20.0))
+                            .rounded(px(4.5))
+                            .object_fit(ObjectFit::Cover),
+                    )
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.menu_open = !this.menu_open;

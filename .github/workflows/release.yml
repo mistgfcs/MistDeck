@@ -1,0 +1,146 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.target_label }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target_label: windows-x86_64
+            archive_ext: zip
+          - os: macos-latest
+            target_label: macos-aarch64
+            archive_ext: tar.gz
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Set up WinApp CLI
+        if: runner.os == 'Windows'
+        uses: microsoft/setup-WinAppCli@v0.3
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Build release
+        run: cargo build --release --locked
+
+      - name: Package (Windows MSIX & ZIP)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+          WINDOWS_PUBLISHER: ${{ secrets.WINDOWS_PUBLISHER }}
+        run: |
+          $tag = if ("${{ github.ref }}".StartsWith("refs/tags/")) { "${{ github.ref_name }}" } else { "manual" }
+          $verCore = ($tag -replace '^v', '') -replace '-.*$', ''
+          $parts = $verCore.Split('.')
+          if ($parts.Count -ge 3 -and ($parts[0..2] -match '^\d+$').Count -eq 3) {
+            $rev = if ($parts.Count -ge 4 -and $parts[3] -match '^\d+$') { $parts[3] } else { "0" }
+            $msixVersion = "$($parts[0]).$($parts[1]).$($parts[2]).$rev"
+          } else {
+            $msixVersion = "0.1.0.0"
+          }
+
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Remove-Item -Recurse -Force msix-stage -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path msix-stage | Out-Null
+
+          Copy-Item "target\release\mist-deck.exe" "msix-stage\mist-deck.exe" -Force
+          Copy-Item "Package.appxmanifest" "msix-stage\Package.appxmanifest" -Force
+
+          [xml]$manifest = Get-Content -Path "msix-stage\Package.appxmanifest" -Encoding UTF8
+          $manifest.Package.Identity.Version = $msixVersion
+          if (-not [string]::IsNullOrWhiteSpace($env:WINDOWS_PUBLISHER)) {
+            $manifest.Package.Identity.Publisher = $env:WINDOWS_PUBLISHER
+          }
+          $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+          $writer = [System.IO.StreamWriter]::new((Resolve-Path "msix-stage\Package.appxmanifest").Path, $false, $utf8NoBom)
+          $manifest.Save($writer)
+          $writer.Close()
+
+          winapp manifest update-assets "assets\app-icon.png" --manifest "msix-stage\Package.appxmanifest"
+
+          $msixName = "mist-deck-$tag-${{ matrix.target_label }}.msix"
+          $certPath = $null
+          try {
+            if (-not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_BASE64)) {
+              $certPath = "signing-cert.pfx"
+              [System.IO.File]::WriteAllBytes((Join-Path $PWD $certPath), [Convert]::FromBase64String($env:WINDOWS_CERT_BASE64))
+              $certPassword = $env:WINDOWS_CERT_PASSWORD
+            } else {
+              Write-Warning "WINDOWS_CERT_BASE64 is not set; generating a self-signed dev certificate for MSIX signing."
+              $certPath = "devcert.pfx"
+              winapp cert generate --manifest "msix-stage\Package.appxmanifest" --output $certPath
+              $certPassword = "password"
+            }
+
+            winapp pack "msix-stage" --manifest "msix-stage\Package.appxmanifest" --output "dist\$msixName" --cert $certPath --cert-password $certPassword
+          } finally {
+            if ($certPath -and (Test-Path $certPath)) {
+              Remove-Item -Force $certPath
+            }
+          }
+
+          $msixHash = (Get-FileHash -Path "dist\$msixName" -Algorithm SHA256).Hash.ToLower()
+          "$msixHash  $msixName" | Set-Content -Path "dist\$msixName.sha256" -NoNewline -Encoding ASCII
+
+          $zipName = "mist-deck-$tag-${{ matrix.target_label }}.${{ matrix.archive_ext }}"
+          Compress-Archive -Path "target\release\mist-deck.exe" -DestinationPath "dist\$zipName" -Force
+          $zipHash = (Get-FileHash -Path "dist\$zipName" -Algorithm SHA256).Hash.ToLower()
+          "$zipHash  $zipName" | Set-Content -Path "dist\$zipName.sha256" -NoNewline -Encoding ASCII
+
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            tag="${{ github.ref_name }}"
+          else
+            tag="manual"
+          fi
+          name="mist-deck-${tag}-${{ matrix.target_label }}.${{ matrix.archive_ext }}"
+          mkdir -p dist
+          tar -czf "dist/${name}" -C target/release mist-deck
+          hash="$(shasum -a 256 "dist/${name}" | awk '{print $1}')"
+          printf '%s  %s\n' "${hash}" "${name}" > "dist/${name}.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.target_label }}
+          path: dist/*
+
+  release:
+    name: Create GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}

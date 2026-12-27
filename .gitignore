@@ -1,1 +1,12 @@
 /target
+/dist
+/msix-stage
+/*.msix
+/devcert.pfx
+/Assets/*.png
+/Assets/*.ico
+!/assets/app-icon.png
+!/assets/app-icon.ico
+
+# Development certificate
+devcert.pfx
