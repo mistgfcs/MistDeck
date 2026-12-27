@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use anyhow::Result;
 use rusqlite::params;
 
@@ -293,6 +295,43 @@ impl Database {
             }
         }
         tx.commit()?;
+        Ok(())
+    }
+
+    pub fn load_collapsed_groups(&self) -> HashSet<i64> {
+        let val: String = self
+            .conn
+            .query_row(
+                "SELECT value FROM app_settings WHERE key = 'collapsed_groups'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or_default();
+        val.split(',')
+            .filter_map(|part| {
+                let trimmed = part.trim();
+                if trimmed.is_empty() {
+                    None
+                } else {
+                    trimmed.parse::<i64>().ok()
+                }
+            })
+            .collect()
+    }
+
+    pub fn save_collapsed_groups(&mut self, ids: &HashSet<i64>) -> Result<()> {
+        let mut sorted: Vec<i64> = ids.iter().copied().collect();
+        sorted.sort_unstable();
+        let serialized = sorted
+            .iter()
+            .map(|id| id.to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+        self.conn.execute(
+            "INSERT INTO app_settings (key, value) VALUES ('collapsed_groups', ?1)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![serialized],
+        )?;
         Ok(())
     }
 }

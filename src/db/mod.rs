@@ -765,4 +765,20 @@ mod tests {
             .unwrap();
         assert!(db.load_window_geometry().is_none());
     }
+
+    #[test]
+    fn collapsed_groups_roundtrip() {
+        use std::collections::HashSet;
+
+        let (_dir, mut db) = temp_db();
+        assert!(db.load_collapsed_groups().is_empty());
+
+        let ids: HashSet<i64> = [12, 3, 7].into_iter().collect();
+        db.save_collapsed_groups(&ids).unwrap();
+        assert_eq!(db.load_collapsed_groups(), ids);
+
+        let empty = HashSet::new();
+        db.save_collapsed_groups(&empty).unwrap();
+        assert!(db.load_collapsed_groups().is_empty());
+    }
 }

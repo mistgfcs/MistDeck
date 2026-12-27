@@ -18,6 +18,13 @@ use super::{
 impl MistDeckApp {
     pub fn reload_all(&mut self, cx: &mut Context<Self>) {
         self.folders = self.db.list_folders().unwrap_or_default();
+        let valid_folder_ids: HashSet<i64> = self.folders.iter().map(|f| f.id).collect();
+        let prev_collapsed_len = self.collapsed_groups.len();
+        self.collapsed_groups
+            .retain(|id| valid_folder_ids.contains(id));
+        if self.collapsed_groups.len() != prev_collapsed_len {
+            self.persist_collapsed_groups();
+        }
         self.tags = self.db.list_tags().unwrap_or_default();
         self.tag_groups = self.db.list_tag_groups().unwrap_or_default();
         self.watch_folders = self.db.list_watch_folders().unwrap_or_default();
@@ -487,8 +494,10 @@ impl MistDeckApp {
             .move_folder_at(folder_id, new_parent_id, before_folder_id)
         {
             Ok(()) => {
-                if let Some(pid) = new_parent_id {
-                    self.collapsed_groups.remove(&pid);
+                if let Some(pid) = new_parent_id
+                    && self.collapsed_groups.remove(&pid)
+                {
+                    self.persist_collapsed_groups();
                 }
                 let s = self.language.s();
                 let target_label = match new_parent_id {
@@ -634,10 +643,17 @@ impl MistDeckApp {
         self.reload_images(cx);
     }
 
+    pub fn persist_collapsed_groups(&mut self) {
+        if let Err(err) = self.db.save_collapsed_groups(&self.collapsed_groups) {
+            log::warn!("failed to save collapsed groups: {err:#}");
+        }
+    }
+
     pub fn toggle_group_collapse(&mut self, group_id: i64, cx: &mut Context<Self>) {
         if !self.collapsed_groups.remove(&group_id) {
             self.collapsed_groups.insert(group_id);
         }
+        self.persist_collapsed_groups();
         cx.notify();
     }
 

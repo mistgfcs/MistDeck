@@ -563,6 +563,7 @@ impl MistDeckApp {
         }));
 
         let initial_window_geometry = db.load_window_geometry();
+        let collapsed_groups = db.load_collapsed_groups();
         let mut camera_sync = db.load_camera_sync_settings();
         if camera_sync.dest_dir.is_empty() {
             camera_sync.dest_dir = default_camera_dest_dir();
@@ -661,7 +662,7 @@ impl MistDeckApp {
             marquee_drag: None,
             suppress_next_marquee: false,
             pending_card_click: None,
-            collapsed_groups: HashSet::new(),
+            collapsed_groups,
             sidebar_width: display.sidebar_width,
             resizing_sidebar: false,
             tile_slider_bounds: Rc::new(Cell::new(Bounds::default())),
