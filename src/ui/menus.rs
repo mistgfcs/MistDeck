@@ -829,6 +829,15 @@ impl MistDeckApp {
                             }))
                             .into_any_element()
                     })
+                    .child(
+                        menu_item("menu-licenses", s.menu_licenses).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                this.menu_open = false;
+                                this.licenses_dialog_open = true;
+                                cx.notify();
+                            },
+                        )),
+                    )
                     .child(div().h(px(1.0)).my_1().bg(rgb(theme::BORDER)))
                     .child(
                         div()

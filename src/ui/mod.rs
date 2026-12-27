@@ -8,6 +8,7 @@ mod icons;
 mod image_cache;
 mod import_actions;
 mod inspector;
+mod licenses_ui;
 mod lightbox;
 mod menus;
 mod sidebar;
@@ -209,6 +210,11 @@ pub struct MistDeckApp {
     pub update_checking: bool,
     pub update_dialog_open: bool,
     pub update_progress: Option<crate::updater::UpdateApplyProgress>,
+    pub licenses_dialog_open: bool,
+    pub licenses_direct_only: bool,
+    pub selected_license_idx: usize,
+    pub license_search_query: String,
+    pub license_search_input: Entity<TextInput>,
     pub picker_hue: f32,
     pub picker_sat: f32,
     pub picker_val: f32,
@@ -272,6 +278,7 @@ impl MistDeckApp {
         let new_tag_group_input = cx.new(|cx| TextInput::new(s.ph_new_tag_group, cx));
         let rename_group_input = cx.new(|cx| TextInput::new(s.ph_rename_group, cx));
         let folder_manager_search_input = cx.new(|cx| TextInput::new(s.ph_filter_folders, cx));
+        let license_search_input = cx.new(|cx| TextInput::new(s.ph_filter_licenses, cx));
         let camera_group_search_input = cx.new(|cx| TextInput::new(s.ph_filter_groups, cx));
         let title_input = cx.new(|cx| TextInput::new(s.ph_title, cx));
         let url_input = cx.new(|cx| TextInput::new("https://...", cx));
@@ -465,6 +472,26 @@ impl MistDeckApp {
         ));
 
         subs.push(cx.subscribe(
+            &license_search_input,
+            |this, _, event: &TextInputEvent, cx| match event {
+                TextInputEvent::Changed(text) | TextInputEvent::Submit(text) => {
+                    this.license_search_query = text.clone();
+                    this.selected_license_idx = 0;
+                    cx.notify();
+                }
+                TextInputEvent::Escape => {
+                    if !this.license_search_query.is_empty() {
+                        this.license_search_input
+                            .update(cx, |inp, cx| inp.clear(cx));
+                    } else {
+                        this.licenses_dialog_open = false;
+                        cx.notify();
+                    }
+                }
+            },
+        ));
+
+        subs.push(cx.subscribe(
             &camera_group_search_input,
             |this, _, event: &TextInputEvent, cx| match event {
                 TextInputEvent::Changed(text) | TextInputEvent::Submit(text) => {
@@ -598,6 +625,11 @@ impl MistDeckApp {
             update_checking: false,
             update_dialog_open: false,
             update_progress: None,
+            licenses_dialog_open: false,
+            licenses_direct_only: true,
+            selected_license_idx: 0,
+            license_search_query: String::new(),
+            license_search_input,
             picker_hue: 210.0,
             picker_sat: 0.75,
             picker_val: 0.90,
@@ -953,6 +985,10 @@ impl Render for MistDeckApp {
 
         if let Some(kind) = self.manage_delete_confirm.clone() {
             root = root.child(self.render_manage_delete_confirm_dialog(&kind, cx));
+        }
+
+        if self.licenses_dialog_open {
+            root = root.child(self.render_licenses_dialog(cx));
         }
 
         if self.update_dialog_open {

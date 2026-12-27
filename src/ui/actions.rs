@@ -129,6 +129,7 @@ impl MistDeckApp {
         self.new_tag_group_input.update(cx, |inp, cx| inp.set_placeholder(s.ph_new_tag_group, cx));
         self.rename_group_input.update(cx, |inp, cx| inp.set_placeholder(s.ph_rename_group, cx));
         self.folder_manager_search_input.update(cx, |inp, cx| inp.set_placeholder(s.ph_filter_folders, cx));
+        self.license_search_input.update(cx, |inp, cx| inp.set_placeholder(s.ph_filter_licenses, cx));
         self.camera_group_search_input.update(cx, |inp, cx| inp.set_placeholder(s.ph_filter_groups, cx));
         self.title_input.update(cx, |inp, cx| inp.set_placeholder(s.ph_title, cx));
         self.note_input.update(cx, |inp, cx| inp.set_placeholder(s.ph_note, cx));
@@ -914,6 +915,9 @@ impl MistDeckApp {
                 self.update_dialog_open = false;
                 cx.notify();
             }
+        } else if self.licenses_dialog_open {
+            self.licenses_dialog_open = false;
+            cx.notify();
         } else if self.manage_delete_confirm.is_some() {
             self.manage_delete_confirm = None;
             cx.notify();

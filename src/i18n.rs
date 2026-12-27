@@ -489,6 +489,20 @@ impl Language {
             Language::En => format!("Update failed: {err}"),
         }
     }
+
+    pub fn fmt_lic_tab_direct(self, count: usize) -> String {
+        match self {
+            Language::Ja => format!("主な依存 ({count})"),
+            Language::En => format!("Direct ({count})"),
+        }
+    }
+
+    pub fn fmt_lic_tab_all(self, count: usize) -> String {
+        match self {
+            Language::Ja => format!("すべて ({count})"),
+            Language::En => format!("All ({count})"),
+        }
+    }
 }
 
 pub struct Strings {
@@ -696,6 +710,19 @@ pub struct Strings {
     pub upd_no_asset: &'static str,
     pub upd_msix_hint: &'static str,
     pub upd_portable_hint: &'static str,
+
+    // Licenses
+    pub ph_filter_licenses: &'static str,
+    pub menu_licenses: &'static str,
+    pub lic_title: &'static str,
+    pub lic_badge_app: &'static str,
+    pub lic_badge_direct: &'static str,
+    pub lic_open_repo: &'static str,
+    pub lic_copy: &'static str,
+    pub lic_copy_label: &'static str,
+    pub lic_no_match: &'static str,
+    pub lic_no_text_fallback: &'static str,
+    pub lic_authors: &'static str,
 }
 
 const STRINGS_JA: Strings = Strings {
@@ -890,6 +917,18 @@ const STRINGS_JA: Strings = Strings {
     upd_no_asset: "この環境向けの更新パッケージが見つかりません。リリースページから手動でダウンロードしてください。",
     upd_msix_hint: "ダウンロード後に SHA-256 を検証し、Windows アプリ インストーラーを起動します。",
     upd_portable_hint: "ダウンロード後に SHA-256 を検証し、実行ファイルを入れ替えて自動で再起動します。",
+
+    ph_filter_licenses: "ライブラリ名・ライセンスで検索...",
+    menu_licenses: "ライセンス情報...",
+    lic_title: "オープンソースライセンス",
+    lic_badge_app: "アプリ本体",
+    lic_badge_direct: "直接依存",
+    lic_open_repo: "リポジトリを開く",
+    lic_copy: "コピー",
+    lic_copy_label: "ライセンス本文",
+    lic_no_match: "該当するライブラリがありません",
+    lic_no_text_fallback: "このクレートにはライセンス本文ファイルが同梱されていません。宣言された SPDX ライセンスを参照してください。",
+    lic_authors: "作者",
 };
 
 const STRINGS_EN: Strings = Strings {
@@ -1084,6 +1123,18 @@ const STRINGS_EN: Strings = Strings {
     upd_no_asset: "No compatible package found for this platform. Please download manually from the release page.",
     upd_msix_hint: "Downloads and verifies SHA-256, then launches Windows App Installer.",
     upd_portable_hint: "Downloads and verifies SHA-256, replaces the executable, and restarts automatically.",
+
+    ph_filter_licenses: "Search library or license...",
+    menu_licenses: "Open Source Licenses...",
+    lic_title: "Open Source Licenses",
+    lic_badge_app: "App",
+    lic_badge_direct: "Direct",
+    lic_open_repo: "Open Repository",
+    lic_copy: "Copy",
+    lic_copy_label: "License text",
+    lic_no_match: "No matching libraries",
+    lic_no_text_fallback: "No license text file was bundled with this crate. Refer to its declared SPDX license.",
+    lic_authors: "Authors",
 };
 
 #[cfg(test)]
