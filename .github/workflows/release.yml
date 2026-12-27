@@ -31,79 +31,42 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Set up WinApp CLI
-        if: runner.os == 'Windows'
-        uses: microsoft/setup-WinAppCli@v0.3
-
       - name: Test
         run: cargo test --locked
 
       - name: Build release
         run: cargo build --release --locked
 
-      - name: Package (Windows MSIX & ZIP)
+      - name: Package (Windows Installer & ZIP)
         if: runner.os == 'Windows'
         shell: pwsh
-        env:
-          WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
-          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
-          WINDOWS_PUBLISHER: ${{ secrets.WINDOWS_PUBLISHER }}
         run: |
           $tag = if ("${{ github.ref }}".StartsWith("refs/tags/")) { "${{ github.ref_name }}" } else { "manual" }
           $verCore = ($tag -replace '^v', '') -replace '-.*$', ''
-          $parts = $verCore.Split('.')
-          if ($parts.Count -ge 3 -and ($parts[0..2] -match '^\d+$').Count -eq 3) {
-            $rev = if ($parts.Count -ge 4 -and $parts[3] -match '^\d+$') { $parts[3] } else { "0" }
-            $msixVersion = "$($parts[0]).$($parts[1]).$($parts[2]).$rev"
-          } else {
-            $msixVersion = "0.1.0.0"
+          if ($verCore -notmatch '^\d+\.\d+\.\d+$') {
+            $verCore = "0.1.0"
           }
 
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Remove-Item -Recurse -Force msix-stage -ErrorAction SilentlyContinue
-          New-Item -ItemType Directory -Force -Path msix-stage | Out-Null
 
-          Copy-Item "target\release\mist-deck.exe" "msix-stage\mist-deck.exe" -Force
-          Copy-Item "Package.appxmanifest" "msix-stage\Package.appxmanifest" -Force
-
-          [xml]$manifest = Get-Content -Path "msix-stage\Package.appxmanifest" -Encoding UTF8
-          $manifest.Package.Identity.Version = $msixVersion
-          if (-not [string]::IsNullOrWhiteSpace($env:WINDOWS_PUBLISHER)) {
-            $manifest.Package.Identity.Publisher = $env:WINDOWS_PUBLISHER
-          }
-          $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
-          $writer = [System.IO.StreamWriter]::new((Resolve-Path "msix-stage\Package.appxmanifest").Path, $false, $utf8NoBom)
-          $manifest.Save($writer)
-          $writer.Close()
-
-          winapp manifest update-assets "assets\app-icon.png" --manifest "msix-stage\Package.appxmanifest"
-
-          $msixName = "mist-deck-$tag-${{ matrix.target_label }}.msix"
-          $certPath = $null
-          try {
-            if (-not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_BASE64)) {
-              $certPath = "signing-cert.pfx"
-              [System.IO.File]::WriteAllBytes((Join-Path $PWD $certPath), [Convert]::FromBase64String($env:WINDOWS_CERT_BASE64))
-              $certPassword = $env:WINDOWS_CERT_PASSWORD
-            } else {
-              Write-Warning "WINDOWS_CERT_BASE64 is not set; generating a self-signed dev certificate for MSIX signing."
-              $certPath = "devcert.pfx"
-              winapp cert generate --manifest "msix-stage\Package.appxmanifest" --output $certPath
-              $certPassword = "password"
-            }
-
-            winapp pack "msix-stage" --manifest "msix-stage\Package.appxmanifest" --output "dist\$msixName" --cert $certPath --cert-password $certPassword
-          } finally {
-            if ($certPath -and (Test-Path $certPath)) {
-              Remove-Item -Force $certPath
-            }
+          $isccCmd = Get-Command iscc -ErrorAction SilentlyContinue
+          $iscc = if ($isccCmd) { $isccCmd.Source } else { "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          if (-not (Test-Path $iscc)) {
+            throw "Inno Setup compiler (ISCC.exe) not found at: $iscc"
           }
 
-          $msixHash = (Get-FileHash -Path "dist\$msixName" -Algorithm SHA256).Hash.ToLower()
-          "$msixHash  $msixName" | Set-Content -Path "dist\$msixName.sha256" -NoNewline -Encoding ASCII
+          $setupBase = "mist-deck-$tag-${{ matrix.target_label }}-setup"
+          $setupName = "$setupBase.exe"
+          & $iscc "/DMyAppVersion=$verCore" "/DOutputBaseFilename=$setupBase" "/DExePath=..\target\release\mist-deck.exe" "/DOutputDir=..\dist" "installer\mist-deck.iss"
+          if ($LASTEXITCODE -ne 0) {
+            throw "ISCC failed with exit code $LASTEXITCODE"
+          }
+
+          $setupHash = (Get-FileHash -Path "dist\$setupName" -Algorithm SHA256).Hash.ToLower()
+          "$setupHash  $setupName" | Set-Content -Path "dist\$setupName.sha256" -NoNewline -Encoding ASCII
 
           $zipName = "mist-deck-$tag-${{ matrix.target_label }}.${{ matrix.archive_ext }}"
-          Compress-Archive -Path "target\release\mist-deck.exe" -DestinationPath "dist\$zipName" -Force
+          Compress-Archive -Path "target\release\mist-deck.exe", "LICENSE" -DestinationPath "dist\$zipName" -Force
           $zipHash = (Get-FileHash -Path "dist\$zipName" -Algorithm SHA256).Hash.ToLower()
           "$zipHash  $zipName" | Set-Content -Path "dist\$zipName.sha256" -NoNewline -Encoding ASCII
 

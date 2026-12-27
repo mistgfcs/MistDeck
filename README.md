@@ -25,7 +25,7 @@
 - **詳細インスペクター & 拡大表示**: EXIF（カメラ・レンズ・F値・シャッター・ISO・焦点距離・露出補正）とカラーパレットの表示、ホイール拡大・ドラッグ移動に対応したライトボックス
 - **自動取り込み & カメラ連携**: 指定フォルダの監視による新規画像自動取り込み、リムーバブルドライブの `DCIM` 検出による PC への安全移動＆自動インポート
 - **多言語対応**: 日本語 / English の即時切り替え（表示設定メニュー内）
-- **アプリ内自動アップデート**: GitHub Releases から更新を検知し、SHA-256 検証付きでダウンロード・適用（Windows MSIX / ポータブル ZIP / macOS に対応）
+- **アプリ内自動アップデート**: GitHub Releases から更新を検知し、SHA-256 検証付きでダウンロード・適用（Windows インストーラー / ポータブル ZIP / macOS に対応）
 
 ## 対応画像フォーマット
 
@@ -36,7 +36,7 @@
 
 [GitHub Releases](https://github.com/mistgfcs/MistDeck/releases) から最新版をダウンロードできます。
 
-- **Windows (MSIX)**: `mist-deck-<tag>-windows-x86_64.msix`
+- **Windows (インストーラー)**: `mist-deck-<tag>-windows-x86_64-setup.exe`
 - **Windows (ポータブル ZIP)**: `mist-deck-<tag>-windows-x86_64.zip`
 
 ※現在は CI / リリースパイプラインで Windows 版をビルドしています。

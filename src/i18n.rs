@@ -708,7 +708,7 @@ pub struct Strings {
     pub upd_installer_launched: &'static str,
     pub upd_restarting: &'static str,
     pub upd_no_asset: &'static str,
-    pub upd_msix_hint: &'static str,
+    pub upd_installer_hint: &'static str,
     pub upd_portable_hint: &'static str,
 
     // Licenses
@@ -915,7 +915,7 @@ const STRINGS_JA: Strings = Strings {
     upd_installer_launched: "インストーラーを起動しました。画面の案内に従って更新を完了してください。",
     upd_restarting: "更新が完了しました。再起動しています...",
     upd_no_asset: "この環境向けの更新パッケージが見つかりません。リリースページから手動でダウンロードしてください。",
-    upd_msix_hint: "ダウンロード後に SHA-256 を検証し、Windows アプリ インストーラーを起動します。",
+    upd_installer_hint: "ダウンロード後に SHA-256 を検証し、インストーラーを起動します。",
     upd_portable_hint: "ダウンロード後に SHA-256 を検証し、実行ファイルを入れ替えて自動で再起動します。",
 
     ph_filter_licenses: "ライブラリ名・ライセンスで検索...",
@@ -1121,7 +1121,7 @@ const STRINGS_EN: Strings = Strings {
     upd_installer_launched: "Installer launched. Follow the on-screen instructions to complete the update.",
     upd_restarting: "Update complete. Restarting...",
     upd_no_asset: "No compatible package found for this platform. Please download manually from the release page.",
-    upd_msix_hint: "Downloads and verifies SHA-256, then launches Windows App Installer.",
+    upd_installer_hint: "Downloads and verifies SHA-256, then launches the installer.",
     upd_portable_hint: "Downloads and verifies SHA-256, replaces the executable, and restarts automatically.",
 
     ph_filter_licenses: "Search library or license...",

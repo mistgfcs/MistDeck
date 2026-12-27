@@ -183,7 +183,7 @@ impl MistDeckApp {
             info.notes.trim().to_string()
         };
         let hint = match info.install_kind {
-            InstallKind::WindowsMsix => Some(s.upd_msix_hint),
+            InstallKind::WindowsInstaller => Some(s.upd_installer_hint),
             InstallKind::WindowsPortable | InstallKind::MacOs => Some(s.upd_portable_hint),
             InstallKind::Unsupported => None,
         };

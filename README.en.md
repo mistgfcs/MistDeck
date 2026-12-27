@@ -25,7 +25,7 @@
 - **Inspector & lightbox**: EXIF metadata (camera, lens, aperture, shutter speed, ISO, focal length, exposure bias), color palette display, and a lightbox with scroll-wheel zoom and drag panning.
 - **Auto-import & camera sync**: Watch folders for automatic import of newly added images, and removable-drive `DCIM` detection to safely move photos to your PC and import them automatically.
 - **Multilingual UI**: Instant switching between Japanese and English from the Display Settings menu.
-- **In-app auto-update**: Detects new releases from GitHub Releases, downloads with SHA-256 verification, and applies updates (Windows MSIX, portable ZIP, and macOS).
+- **In-app auto-update**: Detects new releases from GitHub Releases, downloads with SHA-256 verification, and applies updates (Windows Installer, portable ZIP, and macOS).
 
 ## Supported Image Formats
 
@@ -36,7 +36,7 @@
 
 Download the latest release from [GitHub Releases](https://github.com/mistgfcs/MistDeck/releases):
 
-- **Windows (MSIX)**: `mist-deck-<tag>-windows-x86_64.msix`
+- **Windows (Installer)**: `mist-deck-<tag>-windows-x86_64-setup.exe`
 - **Windows (Portable ZIP)**: `mist-deck-<tag>-windows-x86_64.zip`
 
 Note: The CI and release pipelines currently build Windows artifacts only.

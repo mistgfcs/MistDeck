@@ -40,29 +40,41 @@ pub fn auto_update_disabled_by_env() -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[allow(dead_code)]
 pub enum InstallKind {
-    WindowsMsix,
+    WindowsInstaller,
     WindowsPortable,
     MacOs,
     Unsupported,
 }
 
-#[cfg(target_os = "windows")]
-unsafe extern "system" {
-    fn GetCurrentPackageFullName(
-        package_full_name_length: *mut u32,
-        package_full_name: *mut u16,
-    ) -> i32;
+#[cfg(any(target_os = "windows", test))]
+pub fn is_inno_setup_install_dir(dir: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+            let lower = name.to_ascii_lowercase();
+            if lower.starts_with("unins") && lower.ends_with(".exe") {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 pub fn detect_install_kind() -> InstallKind {
     #[cfg(target_os = "windows")]
     {
-        const ERROR_SUCCESS: i32 = 0;
-        const ERROR_INSUFFICIENT_BUFFER: i32 = 122;
-        let mut len: u32 = 0;
-        let rc = unsafe { GetCurrentPackageFullName(&mut len, std::ptr::null_mut()) };
-        if rc == ERROR_SUCCESS || rc == ERROR_INSUFFICIENT_BUFFER {
-            InstallKind::WindowsMsix
+        let is_installer = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(is_inno_setup_install_dir))
+            .unwrap_or(false);
+        if is_installer {
+            InstallKind::WindowsInstaller
         } else {
             InstallKind::WindowsPortable
         }
@@ -202,7 +214,9 @@ pub fn select_release_asset(
     };
 
     let primary = match kind {
-        InstallKind::WindowsMsix => find_matching(&["-windows-x86_64.msix"], ".msix")?,
+        InstallKind::WindowsInstaller => {
+            find_matching(&["-windows-x86_64-setup.exe"], "-setup.exe")?
+        }
         InstallKind::WindowsPortable => find_matching(&["-windows-x86_64.zip"], ".zip")?,
         InstallKind::MacOs => {
             #[cfg(target_arch = "x86_64")]
@@ -460,19 +474,19 @@ fn apply_update(info: &UpdateInfo, tx: &mpsc::Sender<UpdateApplyProgress>) -> Re
     let _ = tx.send(UpdateApplyProgress::Applying);
 
     match info.install_kind {
-        InstallKind::WindowsMsix => {
+        InstallKind::WindowsInstaller => {
             #[cfg(target_os = "windows")]
             {
-                Command::new("explorer.exe")
-                    .arg(&downloaded_path)
+                Command::new(&downloaded_path)
+                    .args(["/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS"])
                     .spawn()
-                    .context("Failed to launch Windows App Installer for MSIX package")?;
+                    .context("Failed to launch Windows installer")?;
                 let _ = tx.send(UpdateApplyProgress::InstallerLaunched);
                 Ok(())
             }
             #[cfg(not(target_os = "windows"))]
             {
-                bail!("MSIX updates are only supported on Windows");
+                bail!("Windows installer updates are only supported on Windows");
             }
         }
         InstallKind::WindowsPortable => {
@@ -711,13 +725,13 @@ mod tests {
     fn select_asset_per_install_kind() {
         let assets = vec![
             GitHubAsset {
-                name: "mist-deck-v0.2.0-windows-x86_64.msix".to_string(),
-                browser_download_url: "https://example.com/app.msix".to_string(),
+                name: "mist-deck-v0.2.0-windows-x86_64-setup.exe".to_string(),
+                browser_download_url: "https://example.com/app-setup.exe".to_string(),
                 size: 100,
             },
             GitHubAsset {
-                name: "mist-deck-v0.2.0-windows-x86_64.msix.sha256".to_string(),
-                browser_download_url: "https://example.com/app.msix.sha256".to_string(),
+                name: "mist-deck-v0.2.0-windows-x86_64-setup.exe.sha256".to_string(),
+                browser_download_url: "https://example.com/app-setup.exe.sha256".to_string(),
                 size: 80,
             },
             GitHubAsset {
@@ -742,11 +756,12 @@ mod tests {
             },
         ];
 
-        let (msix, msix_sha) = select_release_asset(&assets, InstallKind::WindowsMsix).unwrap();
-        assert!(msix.name.ends_with(".msix"));
+        let (installer, installer_sha) =
+            select_release_asset(&assets, InstallKind::WindowsInstaller).unwrap();
+        assert!(installer.name.ends_with("-setup.exe"));
         assert_eq!(
-            msix_sha.map(|s| s.name.as_str()),
-            Some("mist-deck-v0.2.0-windows-x86_64.msix.sha256")
+            installer_sha.map(|s| s.name.as_str()),
+            Some("mist-deck-v0.2.0-windows-x86_64-setup.exe.sha256")
         );
 
         let (zip_asset, zip_sha) =
@@ -801,5 +816,17 @@ mod tests {
         assert_eq!(fs::read(&current).unwrap(), b"NEW_BIN");
         assert_eq!(fs::read(&backup).unwrap(), b"OLD_BIN");
         assert!(!staged.exists());
+    }
+
+    #[test]
+    fn detect_inno_setup_dir_works() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!is_inno_setup_install_dir(dir.path()));
+
+        fs::write(dir.path().join("mist-deck.exe"), b"bin").unwrap();
+        assert!(!is_inno_setup_install_dir(dir.path()));
+
+        fs::write(dir.path().join("unins000.exe"), b"uninst").unwrap();
+        assert!(is_inno_setup_install_dir(dir.path()));
     }
 }
