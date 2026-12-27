@@ -550,6 +550,7 @@ mod tests {
             tile_size: 240.0,
             sidebar_width: 310.0,
             show_inspector: false,
+            hide_subgroups: true,
             language: crate::i18n::Language::En,
         };
         db.save_display_settings(&custom).unwrap();
@@ -780,5 +781,68 @@ mod tests {
         let empty = HashSet::new();
         db.save_collapsed_groups(&empty).unwrap();
         assert!(db.load_collapsed_groups().is_empty());
+    }
+
+    #[test]
+    fn folder_subtree_counts_and_hide_subgroups_filter() {
+        let (_dir, mut db) = temp_db();
+        let parent = db.create_folder("Parent", None).unwrap();
+        let child = db.create_folder("Child", Some(parent)).unwrap();
+        let grandchild = db.create_folder("Grandchild", Some(child)).unwrap();
+
+        let mk = |name: &str| NewImageInput {
+            file_path: format!("C:/pics/{name}"),
+            file_name: name.to_string(),
+            title: name.to_string(),
+            ext: "jpg".to_string(),
+            file_size: 100,
+            width: 100,
+            height: 100,
+            taken_at: None,
+            created_at: 10,
+            modified_at: 10,
+            thumb_path: None,
+            exif: ExifInfo::default(),
+            colors: Vec::new(),
+        };
+        let i1 = db.upsert_image(&mk("1.jpg")).unwrap();
+        let i2 = db.upsert_image(&mk("2.jpg")).unwrap();
+        let i3 = db.upsert_image(&mk("3.jpg")).unwrap();
+
+        // i1 is in both parent & child (should not double-count in parent's total)
+        db.assign_images_to_folder(&[i1], parent).unwrap();
+        db.assign_images_to_folder(&[i1, i2], child).unwrap();
+        db.assign_images_to_folder(&[i3], grandchild).unwrap();
+
+        let folders = db.list_folders().unwrap();
+        let fp = folders.iter().find(|f| f.id == parent).unwrap();
+        let fc = folders.iter().find(|f| f.id == child).unwrap();
+        let fg = folders.iter().find(|f| f.id == grandchild).unwrap();
+
+        assert_eq!((fp.image_count, fp.total_image_count), (1, 3));
+        assert_eq!(fp.format_count(true), "1(3)");
+        assert_eq!((fc.image_count, fc.total_image_count), (2, 3));
+        assert_eq!(fc.format_count(true), "2(3)");
+        assert_eq!((fg.image_count, fg.total_image_count), (1, 1));
+        assert_eq!(fg.format_count(false), "1");
+
+        let with_sub = db
+            .query_images(&FilterState {
+                smart: SmartFilter::Folder(parent),
+                hide_subgroups: false,
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(with_sub.len(), 3);
+
+        let without_sub = db
+            .query_images(&FilterState {
+                smart: SmartFilter::Folder(parent),
+                hide_subgroups: true,
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(without_sub.len(), 1);
+        assert_eq!(without_sub[0].id, i1);
     }
 }

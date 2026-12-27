@@ -571,6 +571,7 @@ impl MistDeckApp {
         let initial_filter = FilterState {
             sort: display.sort,
             date_field: display.date_field,
+            hide_subgroups: display.hide_subgroups,
             ..Default::default()
         };
         let thumb_cache = cx.new(|cx| LruImageCache::new(300, cx));

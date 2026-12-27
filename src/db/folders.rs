@@ -36,24 +36,60 @@ impl Database {
 
     pub fn list_folders(&self) -> Result<Vec<Folder>> {
         let mut stmt = self.conn.prepare(
-            "SELECT f.id, f.name, f.parent_id, f.sort_order,
-                    COUNT(ifd.image_id) AS image_count
-             FROM folders f
-             LEFT JOIN image_folders ifd ON ifd.folder_id = f.id
-             GROUP BY f.id
-             ORDER BY f.sort_order, f.name COLLATE NOCASE",
+            "SELECT id, name, parent_id, sort_order
+             FROM folders
+             ORDER BY sort_order, name COLLATE NOCASE",
         )?;
-        let rows = stmt
-            .query_map([], |r| {
-                Ok(Folder {
-                    id: r.get(0)?,
-                    name: r.get(1)?,
-                    parent_id: r.get(2)?,
-                    sort_order: r.get(3)?,
-                    image_count: r.get::<_, i64>(4)?.max(0) as usize,
-                })
-            })?
+        let raw_folders: Vec<(i64, String, Option<i64>, i64)> = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
+
+        let mut children_map: HashMap<i64, Vec<i64>> = HashMap::new();
+        for &(id, _, parent_id, _) in &raw_folders {
+            if let Some(pid) = parent_id {
+                children_map.entry(pid).or_default().push(id);
+            }
+        }
+
+        let mut direct_images: HashMap<i64, HashSet<i64>> = HashMap::new();
+        let mut img_stmt = self
+            .conn
+            .prepare("SELECT folder_id, image_id FROM image_folders")?;
+        let pairs = img_stmt
+            .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        for (fid, iid) in pairs {
+            direct_images.entry(fid).or_default().insert(iid);
+        }
+
+        let rows = raw_folders
+            .into_iter()
+            .map(|(id, name, parent_id, sort_order)| {
+                let image_count = direct_images.get(&id).map_or(0, HashSet::len);
+                let mut total_set: HashSet<i64> = HashSet::new();
+                let mut visited: HashSet<i64> = HashSet::new();
+                let mut stack = vec![id];
+                while let Some(cur) = stack.pop() {
+                    if !visited.insert(cur) {
+                        continue;
+                    }
+                    if let Some(imgs) = direct_images.get(&cur) {
+                        total_set.extend(imgs.iter().copied());
+                    }
+                    if let Some(kids) = children_map.get(&cur) {
+                        stack.extend(kids.iter().copied());
+                    }
+                }
+                Folder {
+                    id,
+                    name,
+                    parent_id,
+                    sort_order,
+                    image_count,
+                    total_image_count: total_set.len(),
+                }
+            })
+            .collect();
         Ok(rows)
     }
 

@@ -572,7 +572,13 @@ impl Database {
 
         // Precompute recursive descendant folder IDs when filtering by folder.
         let folder_scope: Option<HashSet<i64>> = match filter.smart {
-            SmartFilter::Folder(root_id) => Some(self.collect_descendant_folder_ids(root_id)?),
+            SmartFilter::Folder(root_id) => {
+                if filter.hide_subgroups {
+                    Some(HashSet::from([root_id]))
+                } else {
+                    Some(self.collect_descendant_folder_ids(root_id)?)
+                }
+            }
             _ => None,
         };
 

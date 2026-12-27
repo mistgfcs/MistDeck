@@ -6,7 +6,7 @@ use gpui::{
 use crate::i18n::Language;
 use crate::model::{DateField, DateGranularity, SmartFilter, SortBy, ViewMode, hsv_to_rgb};
 
-use super::widgets::{menu_item, popup_option, popup_section_label, popup_seg_btn};
+use super::widgets::{checkbox_box, menu_item, popup_option, popup_section_label, popup_seg_btn};
 use super::{MAX_TILE_SIZE, MIN_TILE_SIZE, MistDeckApp, theme};
 
 impl MistDeckApp {
@@ -472,6 +472,7 @@ impl MistDeckApp {
         let current_sort = self.filter.sort;
         let current_field = self.filter.date_field;
         let current_gran = self.date_granularity;
+        let hide_subgroups = self.filter.hide_subgroups;
         let slider_ratio =
             ((self.tile_size - MIN_TILE_SIZE) / (MAX_TILE_SIZE - MIN_TILE_SIZE)).clamp(0.0, 1.0);
         let slider_bounds = self.tile_slider_bounds.clone();
@@ -698,6 +699,37 @@ impl MistDeckApp {
                                         cx.notify();
                                     }),
                                 )
+                            })),
+                    )
+                    .child(div().h(px(1.0)).my_1().bg(rgb(theme::BORDER)))
+                    .child(
+                        div()
+                            .id("disp-hide-subgroups")
+                            .w_full()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_2()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .cursor_pointer()
+                            .text_size(px(12.0))
+                            .text_color(if hide_subgroups {
+                                rgb(theme::TEXT_PRIMARY)
+                            } else {
+                                rgb(theme::TEXT_SECONDARY)
+                            })
+                            .hover(|s| {
+                                s.bg(rgb(theme::BG_CARD_HOVER))
+                                    .text_color(rgb(theme::TEXT_PRIMARY))
+                            })
+                            .child(checkbox_box(hide_subgroups))
+                            .child(s.disp_hide_subgroups)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.filter.hide_subgroups = !this.filter.hide_subgroups;
+                                this.persist_display_settings();
+                                this.reload_images(cx);
                             })),
                     )
                     .child(div().h(px(1.0)).my_1().bg(rgb(theme::BORDER)))

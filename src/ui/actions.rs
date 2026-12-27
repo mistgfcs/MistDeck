@@ -113,6 +113,7 @@ impl MistDeckApp {
             tile_size: self.tile_size,
             sidebar_width: self.sidebar_width,
             show_inspector: self.show_inspector,
+            hide_subgroups: self.filter.hide_subgroups,
             language: self.language,
         };
         if let Err(err) = self.db.save_display_settings(&settings) {

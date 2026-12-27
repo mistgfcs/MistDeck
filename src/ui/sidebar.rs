@@ -263,10 +263,12 @@ impl MistDeckApp {
                     )
                     .child(
                         div()
+                            .flex_shrink_0()
+                            .whitespace_nowrap()
                             .pr_1()
                             .text_size(px(11.0))
                             .text_color(rgb(theme::TEXT_MUTED))
-                            .child(folder.image_count.to_string()),
+                            .child(folder.format_count(is_parent)),
                     )
                     .into_any_element(),
             );

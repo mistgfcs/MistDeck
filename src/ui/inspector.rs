@@ -708,6 +708,11 @@ impl MistDeckApp {
             .filter(|(f, _)| !exclude_folder_ids.contains(&f.id))
             .collect();
         let target_ids = target_image_ids.to_vec();
+        let has_children: std::collections::HashSet<i64> = self
+            .folders
+            .iter()
+            .filter_map(|f| f.parent_id)
+            .collect();
 
         div()
             .id("insp-group-picker-list")
@@ -735,6 +740,7 @@ impl MistDeckApp {
             .children(candidates.into_iter().map(|(f, depth)| {
                 let fid = f.id;
                 let ids = target_ids.clone();
+                let count_label = f.format_count(has_children.contains(&fid));
                 let indent = px((depth as f32) * 12.0 + 8.0);
                 div()
                     .id(("insp-group-opt", fid as usize))
@@ -768,9 +774,11 @@ impl MistDeckApp {
                     )
                     .child(
                         div()
+                            .flex_shrink_0()
+                            .whitespace_nowrap()
                             .text_size(px(10.5))
                             .text_color(rgb(theme::TEXT_MUTED))
-                            .child(f.image_count.to_string()),
+                            .child(count_label),
                     )
             }))
     }

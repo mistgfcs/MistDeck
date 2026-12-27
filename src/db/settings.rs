@@ -181,6 +181,11 @@ impl Database {
                     "0" | "false" => settings.show_inspector = false,
                     _ => {}
                 },
+                "hide_subgroups" => match v.as_str() {
+                    "1" | "true" => settings.hide_subgroups = true,
+                    "0" | "false" => settings.hide_subgroups = false,
+                    _ => {}
+                },
                 "language" => {
                     if let Some(lang) = Language::from_str_key(&v) {
                         settings.language = lang;
@@ -212,6 +217,10 @@ impl Database {
                 (
                     "show_inspector",
                     if settings.show_inspector { "1" } else { "0" }.to_string(),
+                ),
+                (
+                    "hide_subgroups",
+                    if settings.hide_subgroups { "1" } else { "0" }.to_string(),
                 ),
                 ("language", settings.language.as_str().to_string()),
             ];

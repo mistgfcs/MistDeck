@@ -471,6 +471,11 @@ impl MistDeckApp {
         let selected_gid = self.camera_sync.target_folder_id;
         let query = self.camera_group_picker_query.trim().to_lowercase();
         let has_query = !query.is_empty();
+        let has_children: std::collections::HashSet<i64> = self
+            .folders
+            .iter()
+            .filter_map(|f| f.parent_id)
+            .collect();
         let mut flat = Vec::new();
         flatten_folders_tree(&self.folders, None, 0, &mut flat);
         let filtered: Vec<_> = flat
@@ -674,6 +679,7 @@ impl MistDeckApp {
                             .children(filtered.into_iter().map(|(f, depth)| {
                                 let fid = f.id;
                                 let active = selected_gid == Some(fid);
+                                let count_label = f.format_count(has_children.contains(&fid));
                                 let indent = px(if has_query {
                                     8.0
                                 } else {
@@ -757,9 +763,10 @@ impl MistDeckApp {
                                     .child(
                                         div()
                                             .flex_shrink_0()
+                                            .whitespace_nowrap()
                                             .text_size(px(10.5))
                                             .text_color(rgb(theme::TEXT_MUTED))
-                                            .child(f.image_count.to_string()),
+                                            .child(count_label),
                                     )
                             })),
                     ),

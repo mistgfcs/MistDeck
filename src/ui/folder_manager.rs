@@ -440,6 +440,11 @@ impl MistDeckApp {
                             );
                         }
                         let len = flat_groups.len();
+                        let fm_has_children: HashSet<i64> = self
+                            .folders
+                            .iter()
+                            .filter_map(|f| f.parent_id)
+                            .collect();
                         let next_meta: Vec<Option<(Option<i64>, i64, usize)>> = (0..len)
                             .map(|idx| {
                                 flat_groups
@@ -450,6 +455,7 @@ impl MistDeckApp {
                         for (idx, (f, depth)) in flat_groups.into_iter().enumerate() {
                             let fid = f.id;
                             let fname = f.name.clone();
+                            let count_label = f.format_count(fm_has_children.contains(&fid));
                             let selected = self.selected_manage_group_ids.contains(&fid);
                             let indent = px((depth as f32) * 16.0 + 8.0);
                             group_elements.push(
@@ -539,7 +545,8 @@ impl MistDeckApp {
                                                 div()
                                                     .text_size(px(11.0))
                                                     .text_color(rgb(theme::TEXT_MUTED))
-                                                    .child(lang.fmt_items_count(f.image_count)),
+                                                    .whitespace_nowrap()
+                                                    .child(count_label),
                                             )
                                             .child(
                                                 small_btn(

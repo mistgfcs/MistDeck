@@ -113,6 +113,17 @@ pub struct Folder {
     pub parent_id: Option<i64>,
     pub sort_order: i64,
     pub image_count: usize,
+    pub total_image_count: usize,
+}
+
+impl Folder {
+    pub fn format_count(&self, has_children: bool) -> String {
+        if has_children {
+            format!("{}({})", self.image_count, self.total_image_count)
+        } else {
+            self.image_count.to_string()
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -359,6 +370,7 @@ pub struct DisplaySettings {
     pub tile_size: f32,
     pub sidebar_width: f32,
     pub show_inspector: bool,
+    pub hide_subgroups: bool,
     pub language: Language,
 }
 
@@ -372,6 +384,7 @@ impl Default for DisplaySettings {
             tile_size: 180.0,
             sidebar_width: 236.0,
             show_inspector: true,
+            hide_subgroups: false,
             language: Language::Ja,
         }
     }
@@ -446,6 +459,7 @@ pub struct FilterState {
     pub color_tolerance: f32,
     pub sort: SortBy,
     pub date_field: DateField,
+    pub hide_subgroups: bool,
 }
 
 impl Default for FilterState {
@@ -460,6 +474,7 @@ impl Default for FilterState {
             color_tolerance: 135.0,
             sort: SortBy::DateDesc,
             date_field: DateField::Effective,
+            hide_subgroups: false,
         }
     }
 }
