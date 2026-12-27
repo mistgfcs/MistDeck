@@ -369,7 +369,7 @@ mod tests {
         assert_eq!(moved.len(), 1);
         assert!(!img_path.exists());
         assert!(txt_path.exists());
-        assert!(moved[0].starts_with(&dest));
+        assert!(moved[0].starts_with(normalize_path(&dest)));
         assert!(moved[0].exists());
     }
 }
