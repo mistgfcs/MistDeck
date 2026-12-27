@@ -33,6 +33,7 @@ use gpui::{
 
 use crate::auto_import::default_camera_dest_dir;
 use crate::db::{AppPaths, Database};
+use crate::i18n::Language;
 use crate::importer::{ImportPhase, ImportUpdate};
 use crate::model::{
     CameraSyncSettings, DateField, DateGranularity, DiskFolderEntry, FilterState, Folder,
@@ -135,6 +136,7 @@ pub struct LayoutKey {
     sort: SortBy,
     cols: usize,
     tile_size_px: i32,
+    language: Language,
 }
 
 
@@ -152,6 +154,7 @@ pub struct MistDeckApp {
     pub filter: FilterState,
     pub view_mode: ViewMode,
     pub date_granularity: DateGranularity,
+    pub language: Language,
     pub collapsed_dates: HashSet<String>,
     pub collapsed_rev: u64,
     pub data_rev: u64,
@@ -250,21 +253,24 @@ pub struct MistDeckApp {
 
 impl MistDeckApp {
     pub fn new(paths: AppPaths, db: Database, cx: &mut Context<Self>) -> Self {
-        let search_input = cx.new(|cx| TextInput::new("キーワード・タグ・メモで検索...", cx));
-        let folder_filter_input = cx.new(|cx| TextInput::new("グループを絞り込み...", cx));
-        let tag_filter_input = cx.new(|cx| TextInput::new("タグを絞り込み...", cx));
+        let display = db.load_display_settings();
+        let lang = display.language;
+        let s = lang.s();
+        let search_input = cx.new(|cx| TextInput::new(s.ph_search, cx));
+        let folder_filter_input = cx.new(|cx| TextInput::new(s.ph_filter_groups, cx));
+        let tag_filter_input = cx.new(|cx| TextInput::new(s.ph_filter_tags, cx));
         let picker_hex_input = cx.new(|cx| TextInput::new("#RRGGBB", cx));
-        let new_folder_input = cx.new(|cx| TextInput::new("新しいグループ名 (Enterで作成)", cx));
-        let add_tag_input = cx.new(|cx| TextInput::new("タグを追加 (Enter)", cx));
-        let import_new_group_input = cx.new(|cx| TextInput::new("新規グループ名（任意）", cx));
-        let import_tag_input = cx.new(|cx| TextInput::new("タグを入力して Enter...", cx));
-        let new_tag_group_input = cx.new(|cx| TextInput::new("タググループ名 (Enter)", cx));
-        let rename_group_input = cx.new(|cx| TextInput::new("新しいグループ名", cx));
-        let folder_manager_search_input = cx.new(|cx| TextInput::new("フォルダを絞り込み...", cx));
-        let camera_group_search_input = cx.new(|cx| TextInput::new("グループを絞り込み...", cx));
-        let title_input = cx.new(|cx| TextInput::new("タイトル", cx));
+        let new_folder_input = cx.new(|cx| TextInput::new(s.ph_new_group, cx));
+        let add_tag_input = cx.new(|cx| TextInput::new(s.ph_add_tag, cx));
+        let import_new_group_input = cx.new(|cx| TextInput::new(s.ph_import_new_group, cx));
+        let import_tag_input = cx.new(|cx| TextInput::new(s.ph_import_tag, cx));
+        let new_tag_group_input = cx.new(|cx| TextInput::new(s.ph_new_tag_group, cx));
+        let rename_group_input = cx.new(|cx| TextInput::new(s.ph_rename_group, cx));
+        let folder_manager_search_input = cx.new(|cx| TextInput::new(s.ph_filter_folders, cx));
+        let camera_group_search_input = cx.new(|cx| TextInput::new(s.ph_filter_groups, cx));
+        let title_input = cx.new(|cx| TextInput::new(s.ph_title, cx));
         let url_input = cx.new(|cx| TextInput::new("https://...", cx));
-        let note_input = cx.new(|cx| TextInput::new("メモを入力 (Enterで保存)", cx));
+        let note_input = cx.new(|cx| TextInput::new(s.ph_note, cx));
 
         let mut subs = Vec::new();
 
@@ -477,9 +483,10 @@ impl MistDeckApp {
                 && let Some(id) = this.primary_selected_id()
             {
                 if let Err(err) = this.db.update_title(id, val) {
-                    this.set_status(format!("タイトル保存エラー: {err}"), cx);
+                    let msg = this.language.fmt_err("タイトル保存エラー", "Failed to save title", &err);
+                    this.set_status(msg, cx);
                 } else {
-                    this.set_status("タイトルを保存しました", cx);
+                    this.set_status(this.language.s().st_title_saved, cx);
                     this.reload_images(cx);
                 }
             }
@@ -490,9 +497,10 @@ impl MistDeckApp {
                 && let Some(id) = this.primary_selected_id()
             {
                 if let Err(err) = this.db.update_source_url(id, val) {
-                    this.set_status(format!("URL保存エラー: {err}"), cx);
+                    let msg = this.language.fmt_err("URL保存エラー", "Failed to save URL", &err);
+                    this.set_status(msg, cx);
                 } else {
-                    this.set_status("URLを保存しました", cx);
+                    this.set_status(this.language.s().st_url_saved, cx);
                     this.reload_images(cx);
                 }
             }
@@ -503,9 +511,10 @@ impl MistDeckApp {
                 && let Some(id) = this.primary_selected_id()
             {
                 if let Err(err) = this.db.update_annotation(id, val) {
-                    this.set_status(format!("メモ保存エラー: {err}"), cx);
+                    let msg = this.language.fmt_err("メモ保存エラー", "Failed to save note", &err);
+                    this.set_status(msg, cx);
                 } else {
-                    this.set_status("メモを保存しました", cx);
+                    this.set_status(this.language.s().st_note_saved, cx);
                     this.reload_images(cx);
                 }
             }
@@ -515,7 +524,6 @@ impl MistDeckApp {
         if camera_sync.dest_dir.is_empty() {
             camera_sync.dest_dir = default_camera_dest_dir();
         }
-        let display = db.load_display_settings();
         let initial_filter = FilterState {
             sort: display.sort,
             date_field: display.date_field,
@@ -535,6 +543,7 @@ impl MistDeckApp {
             filter: initial_filter,
             view_mode: display.view_mode,
             date_granularity: display.date_granularity,
+            language: lang,
             collapsed_dates: HashSet::new(),
             collapsed_rev: 0,
             data_rev: 0,
@@ -635,35 +644,29 @@ impl MistDeckApp {
     }
 
     fn render_status_bar(&self) -> impl IntoElement {
+        let lang = self.language;
+        let s = lang.s();
         let total = self.stats.total;
         let shown = self.images.len();
         let selected = self.selected_ids.len();
         let mode_label = match self.view_mode {
-            ViewMode::DateGrouped => format!(
-                "日付別 ({} / {})",
-                self.date_granularity.label(),
-                self.filter.date_field.label()
+            ViewMode::DateGrouped => lang.fmt_status_view_date(
+                self.date_granularity.label(lang),
+                self.filter.date_field.label(lang),
             ),
-            ViewMode::Grid => "グリッド".to_string(),
+            ViewMode::Grid => s.disp_grid.to_string(),
         };
 
         let right_text = if let Some(st) = &self.import_status {
             match st.phase {
-                ImportPhase::Scanning => "画像をスキャンして登録中...".to_string(),
-                ImportPhase::Thumbnails => {
-                    if st.errors > 0 {
-                        format!(
-                            "サムネイル生成中: {} / {} 件 (登録 {} 件 / エラー {} 件)",
-                            st.processed, st.total, st.imported, st.errors
-                        )
-                    } else {
-                        format!(
-                            "サムネイル生成中: {} / {} 件 (登録 {} 件)",
-                            st.processed, st.total, st.imported
-                        )
-                    }
-                }
-                ImportPhase::Done => format!("{} 件取り込み完了", st.imported),
+                ImportPhase::Scanning => s.st_scanning.to_string(),
+                ImportPhase::Thumbnails => lang.fmt_status_thumb_progress(
+                    st.processed,
+                    st.total,
+                    st.imported,
+                    st.errors,
+                ),
+                ImportPhase::Done => lang.fmt_status_import_done(st.imported, st.errors),
             }
         } else if let Some(msg) = &self.status_message {
             msg.clone()
@@ -688,9 +691,9 @@ impl MistDeckApp {
                     .flex()
                     .flex_row()
                     .gap_3()
-                    .child(format!("表示: {shown} / 全体: {total}"))
-                    .when(selected > 0, |el| el.child(format!("選択: {selected}")))
-                    .child(format!("ビュー: {mode_label}")),
+                    .child(lang.fmt_status_counts(shown, total))
+                    .when(selected > 0, |el| el.child(lang.fmt_status_selected(selected)))
+                    .child(lang.fmt_status_view(&mode_label)),
             )
             .child(
                 div()

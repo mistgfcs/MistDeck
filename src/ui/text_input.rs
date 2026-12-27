@@ -118,6 +118,12 @@ impl TextInput {
         cx.notify();
     }
 
+    pub fn set_placeholder(&mut self, placeholder: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.placeholder = placeholder.into();
+        self.last_layout = None;
+        cx.notify();
+    }
+
     fn emit_changed(&self, cx: &mut Context<Self>) {
         cx.emit(TextInputEvent::Changed(self.content.to_string()));
     }

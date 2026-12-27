@@ -51,6 +51,8 @@ fn compute_visible_folder_ids(folders: &[Folder], query: &str) -> Option<HashSet
 
 impl MistDeckApp {
     pub fn render_sidebar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let lang = self.language;
+        let s = lang.s();
         let stats = self.stats;
         let smart = self.filter.smart;
         let creating_folder = self.creating_folder_parent.is_some();
@@ -74,11 +76,11 @@ impl MistDeckApp {
         let has_folder_q = !folder_q.trim().is_empty();
 
         let smart_items = [
-            ("smart-all", SmartFilter::All, "すべての画像", stats.total),
-            ("smart-uncat", SmartFilter::Uncategorized, "未分類", stats.uncategorized),
-            ("smart-untag", SmartFilter::Untagged, "タグなし", stats.untagged),
-            ("smart-fav", SmartFilter::Favorites, "お気に入り (★4+)", stats.favorites),
-            ("smart-missing", SmartFilter::Missing, "リンク切れ", stats.missing),
+            ("smart-all", SmartFilter::All, s.smart_all, stats.total),
+            ("smart-uncat", SmartFilter::Uncategorized, s.uncategorized, stats.uncategorized),
+            ("smart-untag", SmartFilter::Untagged, s.smart_untagged, stats.untagged),
+            ("smart-fav", SmartFilter::Favorites, s.smart_favorites, stats.favorites),
+            ("smart-missing", SmartFilter::Missing, s.smart_missing, stats.missing),
         ];
 
         let mut group_elements = Vec::new();
@@ -145,7 +147,7 @@ impl MistDeckApp {
                             .border_color(rgb(theme::BORDER_ACTIVE))
                     })
                     .on_drag(
-                        DragFolder::new(fid, fname),
+                        DragFolder::new(fid, fname, lang),
                         |info: &DragFolder, position, _, cx| {
                             cx.new(|_| info.clone().with_position(position))
                         },
@@ -318,7 +320,7 @@ impl MistDeckApp {
                     .flex()
                     .flex_col()
                     .gap_0p5()
-                    .child(section_label("ライブラリ"))
+                    .child(section_label(s.section_library))
                     .children(smart_items.into_iter().map(|(id, sf, label, count)| {
                         let active = smart == sf;
                         let is_missing_warn = matches!(sf, SmartFilter::Missing) && count > 0;
@@ -397,7 +399,7 @@ impl MistDeckApp {
                             .on_drop(cx.listener(move |this, drag: &DragFolder, _, cx| {
                                 this.move_folder_at(drag.id, None, first_root_id, cx);
                             }))
-                            .child(section_label("グループ"))
+                            .child(section_label(s.section_groups))
                             .child(
                                 div()
                                     .id("btn-new-root-folder")
@@ -476,7 +478,7 @@ impl MistDeckApp {
                                                 .bg(rgb(theme::BG_CHIP))
                                                 .text_color(rgb(theme::TEXT_SECONDARY))
                                                 .cursor_pointer()
-                                                .child("キャンセル")
+                                                .child(s.cancel)
                                                 .on_click(cx.listener(|this, _, _, cx| {
                                                     this.creating_folder_parent = None;
                                                     cx.notify();
@@ -492,7 +494,7 @@ impl MistDeckApp {
                                                 .bg(rgb(theme::ACCENT))
                                                 .text_color(rgb(0xFFFFFF))
                                                 .cursor_pointer()
-                                                .child("作成")
+                                                .child(s.create)
                                                 .on_click(cx.listener(|this, _, _, cx| {
                                                     let name = this
                                                         .new_folder_input
@@ -515,9 +517,9 @@ impl MistDeckApp {
                                 .text_size(px(11.5))
                                 .text_color(rgb(theme::TEXT_MUTED))
                                 .child(if has_folder_q {
-                                    "一致するグループなし"
+                                    s.no_matching_groups
                                 } else {
-                                    "グループなし（＋で作成）"
+                                    s.no_groups_hint
                                 }),
                         )
                     })

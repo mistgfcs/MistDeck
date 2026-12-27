@@ -550,6 +550,7 @@ mod tests {
             tile_size: 240.0,
             sidebar_width: 310.0,
             show_inspector: false,
+            language: crate::i18n::Language::En,
         };
         db.save_display_settings(&custom).unwrap();
         assert_eq!(db.load_display_settings(), custom);

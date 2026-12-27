@@ -6,12 +6,14 @@ use super::{MistDeckApp, theme};
 
 impl MistDeckApp {
     pub fn render_auto_import_dialog(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let lang = self.language;
+        let s = lang.s();
         let folder_map = self.folder_name_map();
         let cam = self.camera_sync.clone();
         let cam_target_label = cam
             .target_folder_id
             .and_then(|id| folder_map.get(&id).cloned())
-            .unwrap_or_else(|| "指定なし".to_string());
+            .unwrap_or_else(|| s.none.to_string());
         let folder_ids: Vec<i64> = self.folders.iter().map(|f| f.id).collect();
         let watches = self.watch_folders.clone();
         let cam_grp_btn_bounds = self.camera_group_btn_bounds.clone();
@@ -61,7 +63,7 @@ impl MistDeckApp {
                                     .text_size(px(15.0))
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
                                     .text_color(rgb(theme::TEXT_PRIMARY))
-                                    .child("自動取り込み・カメラ連携"),
+                                    .child(s.ai_title),
                             )
                             .child(
                                 div()
@@ -101,7 +103,7 @@ impl MistDeckApp {
                                             .text_size(px(12.5))
                                             .font_weight(gpui::FontWeight::SEMIBOLD)
                                             .text_color(rgb(theme::TEXT_PRIMARY))
-                                            .child("指定フォルダの自動取り込み"),
+                                            .child(s.ai_watch_section),
                                     )
                                     .child(
                                         div()
@@ -114,7 +116,7 @@ impl MistDeckApp {
                                             .text_color(rgb(0xFFFFFF))
                                             .cursor_pointer()
                                             .hover(|s| s.bg(rgb(theme::ACCENT_HOVER)))
-                                            .child("＋ 監視フォルダを追加...")
+                                            .child(s.ai_add_watch)
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.open_add_watch_folder_dialog(cx);
                                             })),
@@ -142,7 +144,7 @@ impl MistDeckApp {
                                                 .text_color(rgb(theme::TEXT_MUTED))
                                                 .text_center()
                                                 .child(
-                                                    "監視フォルダはまだありません（追加すると新規画像を自動取り込みします）",
+                                                    s.ai_no_watch_hint,
                                                 ),
                                         )
                                     })
@@ -152,7 +154,7 @@ impl MistDeckApp {
                                         let target_label = wf
                                             .target_folder_id
                                             .and_then(|id| folder_map.get(&id).cloned())
-                                            .unwrap_or_else(|| "指定なし".to_string());
+                                            .unwrap_or_else(|| s.none.to_string());
                                         let cycle_ids = folder_ids.clone();
                                         let cur_target = wf.target_folder_id;
                                         div()
@@ -185,7 +187,7 @@ impl MistDeckApp {
                                                     } else {
                                                         rgb(theme::TEXT_MUTED)
                                                     })
-                                                    .child(if enabled { "有効" } else { "停止" })
+                                                    .child(if enabled { s.ai_enabled } else { s.ai_paused })
                                                     .on_click(cx.listener(
                                                         move |this, _, _, cx| {
                                                             this.toggle_watch_folder(
@@ -207,7 +209,7 @@ impl MistDeckApp {
                                             .child(
                                                 small_btn(
                                                     ("wf-target", wid as usize),
-                                                    format!("先: {target_label}"),
+                                                    lang.fmt_watch_target(&target_label),
                                                 )
                                                 .on_click(cx.listener(
                                                     move |this, _, _, cx| {
@@ -265,7 +267,7 @@ impl MistDeckApp {
                                             .text_size(px(12.5))
                                             .font_weight(gpui::FontWeight::SEMIBOLD)
                                             .text_color(rgb(theme::TEXT_PRIMARY))
-                                            .child("カメラ自動移動・取り込み"),
+                                            .child(s.ai_camera_section),
                                     )
                                     .child(
                                         toggle_switch("btn-cam-toggle", cam.enabled).on_click(
@@ -284,7 +286,7 @@ impl MistDeckApp {
                                     .text_size(px(11.0))
                                     .text_color(rgb(theme::TEXT_MUTED))
                                     .child(
-                                        "リムーバブルドライブの DCIM フォルダを自動検出し、PCへ安全に移動して取り込みます",
+                                        s.ai_camera_desc,
                                     ),
                             )
                             .child(
@@ -312,13 +314,13 @@ impl MistDeckApp {
                                             .overflow_hidden()
                                             .whitespace_nowrap()
                                             .child(if cam.dest_dir.is_empty() {
-                                                "PC側の移動先フォルダ未設定".to_string()
+                                                s.ai_camera_dest_unset.to_string()
                                             } else {
                                                 cam.dest_dir.clone()
                                             }),
                                     )
                                     .child(
-                                        small_btn("btn-cam-pick-dest", "フォルダ選択...")
+                                        small_btn("btn-cam-pick-dest", s.ai_pick_folder)
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.open_camera_dest_dialog(cx);
                                             })),
@@ -361,7 +363,7 @@ impl MistDeckApp {
                                                     } else {
                                                         rgb(theme::TEXT_SECONDARY)
                                                     })
-                                                    .child("日付フォルダに整理 (YYYY-MM-DD)")
+                                                    .child(s.ai_organize_date)
                                                     .on_click(cx.listener(|this, _, _, cx| {
                                                         this.camera_sync.organize_by_date =
                                                             !this.camera_sync.organize_by_date;
@@ -441,15 +443,15 @@ impl MistDeckApp {
                                                             theme::TEXT_SECONDARY
                                                         },
                                                     ))
-                                                    .child(format!("グループ: {cam_target_label}")),
+                                                    .child(lang.fmt_cam_group_btn(&cam_target_label)),
                                             ),
                                     )
                                     .child(
-                                        small_btn("btn-cam-check-now", "今すぐチェック").on_click(
+                                        small_btn("btn-cam-check-now", s.ai_check_now).on_click(
                                             cx.listener(|this, _, _, cx| {
                                                 this.wake_auto_import_monitor();
                                                 this.set_status(
-                                                    "監視フォルダとカメラをチェック中...",
+                                                    this.language.s().ai_checking_status,
                                                     cx,
                                                 );
                                             }),
@@ -465,6 +467,7 @@ impl MistDeckApp {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let s = self.language.s();
         let selected_gid = self.camera_sync.target_folder_id;
         let query = self.camera_group_picker_query.trim().to_lowercase();
         let has_query = !query.is_empty();
@@ -544,7 +547,7 @@ impl MistDeckApp {
                                     .text_size(px(10.5))
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
                                     .text_color(rgb(theme::TEXT_MUTED))
-                                    .child("取り込み先グループ"),
+                                    .child(s.ai_target_group_title),
                             )
                             .when(selected_gid.is_some(), |el| {
                                 el.child(
@@ -557,7 +560,7 @@ impl MistDeckApp {
                                         .text_color(rgb(theme::ACCENT))
                                         .cursor_pointer()
                                         .hover(|s| s.bg(rgb(theme::BG_CHIP_HOVER)))
-                                        .child("解除")
+                                        .child(s.clear)
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.camera_sync.target_folder_id = None;
                                             this.persist_camera_sync_settings();
@@ -651,7 +654,7 @@ impl MistDeckApp {
                                             } else {
                                                 rgb(theme::TEXT_SECONDARY)
                                             })
-                                            .child("指定なし"),
+                                            .child(s.none),
                                     )
                             })
                             .when(filtered.is_empty(), |el| {
@@ -662,9 +665,9 @@ impl MistDeckApp {
                                         .text_size(px(11.5))
                                         .text_color(rgb(theme::TEXT_MUTED))
                                         .child(if has_query {
-                                            "一致するグループなし"
+                                            s.no_matching_groups
                                         } else {
-                                            "グループがありません"
+                                            s.fm_no_groups
                                         }),
                                 )
                             })

@@ -44,10 +44,12 @@ impl MistDeckApp {
                                     target_folder_id,
                                     folder_label,
                                 } => {
-                                    app.status_message = Some(format!(
-                                        "「{folder_label}」の新規画像 {} 件を自動取り込み中...",
-                                        paths.len()
-                                    ));
+                                    app.status_message = Some(
+                                        app.language.fmt_watch_auto_import(
+                                            &folder_label,
+                                            paths.len(),
+                                        ),
+                                    );
                                     app.start_import_with_options(
                                         paths,
                                         target_folder_id,
@@ -62,10 +64,12 @@ impl MistDeckApp {
                                     errors,
                                 } => {
                                     if !paths.is_empty() {
-                                        app.status_message = Some(format!(
-                                            "カメラ ({drive_label}) から {} 件を移動して取り込み中...",
-                                            paths.len()
-                                        ));
+                                        app.status_message = Some(
+                                            app.language.fmt_camera_moved(
+                                                &drive_label,
+                                                paths.len(),
+                                            ),
+                                        );
                                         app.start_import_with_options(
                                             paths,
                                             target_folder_id,
@@ -73,12 +77,10 @@ impl MistDeckApp {
                                             cx,
                                         );
                                     } else if errors > 0 {
-                                        app.set_status(
-                                            format!(
-                                                "カメラ ({drive_label}) の移動で {errors} 件のエラーが発生しました"
-                                            ),
-                                            cx,
-                                        );
+                                        let msg = app
+                                            .language
+                                            .fmt_camera_move_errors(&drive_label, errors);
+                                        app.set_status(msg, cx);
                                     }
                                 }
                             }
@@ -224,7 +226,7 @@ impl MistDeckApp {
             errors: 0,
             done: false,
         });
-        self.status_message = Some("画像をスキャンして登録中...".to_string());
+        self.status_message = Some(self.language.s().st_scanning.to_string());
         cx.notify();
 
         cx.spawn(async move |this, cx| {
@@ -262,17 +264,11 @@ impl MistDeckApp {
                             app.import_status = None;
                             if upd.total == 0 && upd.imported == 0 {
                                 app.status_message =
-                                    Some("対応する画像ファイルが見つかりませんでした".to_string());
-                            } else if upd.errors > 0 {
-                                app.status_message = Some(format!(
-                                    "{} 件取り込み完了（{} 件エラー）",
-                                    upd.imported, upd.errors
-                                ));
+                                    Some(app.language.s().st_no_supported_images.to_string());
                             } else {
-                                app.status_message = Some(format!(
-                                    "{} 件取り込み完了",
-                                    upd.imported
-                                ));
+                                app.status_message = Some(
+                                    app.language.fmt_status_import_done(upd.imported, upd.errors),
+                                );
                             }
                             app.reload_all(cx);
                         } else {
@@ -302,10 +298,11 @@ impl MistDeckApp {
     }
 
     pub fn open_folder_import_dialog(&mut self, cx: &mut Context<Self>) {
+        let title = self.language.s().dlg_pick_import_folder;
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
             let picked = rfd::FileDialog::new()
-                .set_title("取り込む画像フォルダを選択（ファイルは移動しません）")
+                .set_title(title)
                 .pick_folder();
             let _ = tx.send(picked);
         });
@@ -356,7 +353,8 @@ impl MistDeckApp {
             match self.db.create_folder(&new_group_name, None) {
                 Ok(gid) => Some(gid),
                 Err(err) => {
-                    self.set_status(format!("グループ作成エラー: {err}"), cx);
+                    let msg = self.language.fmt_err("グループ作成エラー", "Failed to create group", &err);
+                    self.set_status(msg, cx);
                     return;
                 }
             }
@@ -383,12 +381,14 @@ impl MistDeckApp {
     }
 
     pub fn open_files_import_dialog(&mut self, cx: &mut Context<Self>) {
+        let title = self.language.s().dlg_pick_import_files;
+        let filter_label = self.language.s().dlg_image_files_filter;
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
             let picked = rfd::FileDialog::new()
-                .set_title("取り込む画像ファイルを選択（ファイルは移動しません）")
+                .set_title(title)
                 .add_filter(
-                    "画像ファイル (標準・RAW)",
+                    filter_label,
                     &[
                         "png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "ico", "tga",
                         "qoi", "arw", "cr2", "cr3", "crm", "crw", "dng", "erf", "iiq", "kdc",
@@ -428,12 +428,13 @@ impl MistDeckApp {
     pub fn verify_missing_files(&mut self, cx: &mut Context<Self>) {
         match self.db.verify_missing_files() {
             Ok((missing, restored)) => {
-                self.status_message = Some(format!(
-                    "リンク確認完了: リンク切れ {missing} 件 / 復旧 {restored} 件"
-                ));
+                self.status_message = Some(self.language.fmt_verify_result(missing, restored));
                 self.reload_all(cx);
             }
-            Err(err) => self.set_status(format!("リンク確認エラー: {err}"), cx),
+            Err(err) => {
+                let msg = self.language.fmt_err("リンク確認エラー", "Link check error", &err);
+                self.set_status(msg, cx);
+            }
         }
     }
 
@@ -451,17 +452,18 @@ impl MistDeckApp {
             }
         }
         if added > 0 {
-            self.status_message = Some(format!("{added} フォルダを自動監視に追加しました"));
+            self.status_message = Some(self.language.fmt_added_watch_folders(added));
             self.reload_all(cx);
             self.wake_auto_import_monitor();
         }
     }
 
     pub fn open_add_watch_folder_dialog(&mut self, cx: &mut Context<Self>) {
+        let title = self.language.s().dlg_pick_watch_folder;
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
             let picked = rfd::FileDialog::new()
-                .set_title("自動取り込みする監視フォルダを選択")
+                .set_title(title)
                 .pick_folder();
             let _ = tx.send(picked);
         });
@@ -475,10 +477,11 @@ impl MistDeckApp {
                         let _ = this.update(cx, |app, cx| {
                             let s = folder.to_string_lossy().to_string();
                             if let Err(err) = app.db.add_watch_folder(&s, None) {
-                                app.set_status(format!("監視追加エラー: {err}"), cx);
+                                let msg = app.language.fmt_err("監視追加エラー", "Failed to add watch folder", &err);
+                                app.set_status(msg, cx);
                             } else {
                                 app.status_message =
-                                    Some("監視フォルダを追加しました".to_string());
+                                    Some(app.language.s().st_watch_added.to_string());
                                 app.reload_all(cx);
                                 app.wake_auto_import_monitor();
                             }
@@ -495,7 +498,8 @@ impl MistDeckApp {
 
     pub fn toggle_watch_folder(&mut self, id: i64, enabled: bool, cx: &mut Context<Self>) {
         if let Err(err) = self.db.set_watch_folder_enabled(id, enabled) {
-            self.set_status(format!("監視更新エラー: {err}"), cx);
+            let msg = self.language.fmt_err("監視更新エラー", "Failed to update watch folder", &err);
+            self.set_status(msg, cx);
             return;
         }
         self.watch_folders = self.db.list_watch_folders().unwrap_or_default();
@@ -512,7 +516,8 @@ impl MistDeckApp {
         cx: &mut Context<Self>,
     ) {
         if let Err(err) = self.db.set_watch_folder_target(id, target) {
-            self.set_status(format!("監視グループ更新エラー: {err}"), cx);
+            let msg = self.language.fmt_err("監視グループ更新エラー", "Failed to update watch group", &err);
+            self.set_status(msg, cx);
             return;
         }
         self.watch_folders = self.db.list_watch_folders().unwrap_or_default();
@@ -521,7 +526,8 @@ impl MistDeckApp {
 
     pub fn remove_watch_folder(&mut self, id: i64, cx: &mut Context<Self>) {
         if let Err(err) = self.db.remove_watch_folder(id) {
-            self.set_status(format!("監視削除エラー: {err}"), cx);
+            let msg = self.language.fmt_err("監視削除エラー", "Failed to remove watch folder", &err);
+            self.set_status(msg, cx);
             return;
         }
         self.watch_folders = self.db.list_watch_folders().unwrap_or_default();
@@ -535,10 +541,11 @@ impl MistDeckApp {
     }
 
     pub fn open_camera_dest_dialog(&mut self, cx: &mut Context<Self>) {
+        let title = self.language.s().dlg_pick_camera_dest;
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
             let picked = rfd::FileDialog::new()
-                .set_title("カメラ画像のPC移動先フォルダを選択")
+                .set_title(title)
                 .pick_folder();
             let _ = tx.send(picked);
         });

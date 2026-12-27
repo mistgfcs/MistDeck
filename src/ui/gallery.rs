@@ -35,6 +35,7 @@ impl MistDeckApp {
             sort: self.filter.sort,
             cols,
             tile_size_px: self.tile_size.round() as i32,
+            language: self.language,
         };
 
         if self.last_layout_key == Some(key) {
@@ -49,6 +50,7 @@ impl MistDeckApp {
                     self.filter.date_field,
                     self.date_granularity,
                     self.filter.sort.is_date_descending(),
+                    self.language,
                 );
                 for g in groups {
                     let collapsed = self.collapsed_dates.contains(&g.key);
@@ -164,6 +166,8 @@ impl MistDeckApp {
         self.ensure_gallery_rows();
 
         let view: Entity<MistDeckApp> = cx.entity().clone();
+        let lang = self.language;
+        let s = lang.s();
         let rows = self.gallery_rows.clone();
         let tile_size = self.tile_size;
         let cols = self.compute_columns();
@@ -327,7 +331,7 @@ impl MistDeckApp {
                                                 });
                                                 cx.stop_propagation();
                                             })
-                                            .child(format!("{count} 件")),
+                                            .child(lang.fmt_items_count(*count)),
                                     )
                                     .child(
                                         div()
@@ -378,19 +382,19 @@ impl MistDeckApp {
                                             .size_full()
                                             .object_fit(ObjectFit::Contain)
                                             .with_loading(move || {
-                                                thumb_placeholder(&ext_loading, "読込中...")
+                                                thumb_placeholder(&ext_loading, s.loading)
                                                     .into_any_element()
                                             })
                                             .with_fallback(move || {
-                                                thumb_placeholder(&ext_err, "読込不可")
+                                                thumb_placeholder(&ext_err, s.load_failed)
                                                     .into_any_element()
                                             })
                                             .into_any_element()
                                     } else if is_missing {
-                                        thumb_placeholder(&ext_upper, "リンク切れ")
+                                        thumb_placeholder(&ext_upper, s.missing)
                                             .into_any_element()
                                     } else {
-                                        thumb_placeholder(&ext_upper, "サムネイル生成中...")
+                                        thumb_placeholder(&ext_upper, s.generating_thumb)
                                             .into_any_element()
                                     };
 
@@ -422,7 +426,7 @@ impl MistDeckApp {
                                             }
                                         })
                                         .on_drag(
-                                            DragImages::new(drag_ids),
+                                            DragImages::new(drag_ids, lang),
                                             move |info: &DragImages, position, _, cx| {
                                                 let live_ids = view_drag.update(cx, |app, _| {
                                                     app.pending_card_click = None;
@@ -436,7 +440,7 @@ impl MistDeckApp {
                                                     }
                                                 });
                                                 cx.new(|_| {
-                                                    DragImages::new(live_ids)
+                                                    DragImages::new(live_ids, info.lang)
                                                         .with_position(position)
                                                 })
                                             },
@@ -519,7 +523,7 @@ impl MistDeckApp {
                                                             .bg(rgb(theme::DANGER))
                                                             .text_color(rgb(0xFFFFFF))
                                                             .text_size(px(10.0))
-                                                            .child("リンク切れ"),
+                                                            .child(s.missing),
                                                     )
                                                 }),
                                         )
@@ -618,9 +622,9 @@ impl MistDeckApp {
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(rgb(theme::TEXT_PRIMARY))
                     .child(if is_filtered {
-                        "条件に一致する画像がありません"
+                        self.language.s().empty_filtered_title
                     } else {
-                        "Mist Deck へようこそ"
+                        self.language.s().empty_welcome_title
                     }),
             )
             .child(
@@ -628,9 +632,9 @@ impl MistDeckApp {
                     .text_size(px(13.0))
                     .text_color(rgb(theme::TEXT_SECONDARY))
                     .child(if is_filtered {
-                        "検索条件やフィルタを緩めるかリセットしてください。"
+                        self.language.s().empty_filtered_desc
                     } else {
-                        "画像やフォルダをここにドラッグ＆ドロップして取り込みます。元ファイルは一切移動しません。"
+                        self.language.s().empty_welcome_desc
                     }),
             )
             .when(!is_filtered, |el| {
@@ -650,7 +654,7 @@ impl MistDeckApp {
                                 .text_color(rgb(0xFFFFFF))
                                 .cursor_pointer()
                                 .hover(|s| s.bg(rgb(theme::ACCENT_HOVER)))
-                                .child("+ フォルダを取り込む")
+                                .child(self.language.s().import_folder_btn)
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.open_folder_import_dialog(cx);
                                 })),
@@ -667,7 +671,7 @@ impl MistDeckApp {
                                 .text_color(rgb(theme::TEXT_PRIMARY))
                                 .cursor_pointer()
                                 .hover(|s| s.bg(rgb(theme::BG_CHIP_HOVER)))
-                                .child("+ ファイルを取り込む")
+                                .child(self.language.s().import_files_btn)
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.open_files_import_dialog(cx);
                                 })),
@@ -687,7 +691,7 @@ impl MistDeckApp {
                         .text_color(rgb(theme::TEXT_PRIMARY))
                         .cursor_pointer()
                         .hover(|s| s.bg(rgb(theme::BG_CHIP_HOVER)))
-                        .child("フィルタを解除")
+                        .child(self.language.s().filter_reset_btn)
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.filter.clear_refinements();
                             this.search_input.update(cx, |inp, cx| inp.set_text("", cx));

@@ -3,6 +3,7 @@ use gpui::{
     prelude::*, px, rgb, rgba,
 };
 
+use crate::i18n::Language;
 use crate::model::{DateField, DateGranularity, SmartFilter, SortBy, ViewMode, hsv_to_rgb};
 
 use super::widgets::{menu_item, popup_option, popup_section_label, popup_seg_btn};
@@ -26,7 +27,8 @@ impl MistDeckApp {
             SmartFilter::Folder(fid) => Some(fid),
             _ => None,
         };
-        let delete_label = "削除";
+        let s = self.language.s();
+        let delete_label = s.delete;
 
         let vp = window.viewport_size();
         let menu_w = 240.0_f32;
@@ -78,7 +80,7 @@ impl MistDeckApp {
                     .gap_0p5()
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(
-                        menu_item("ctx-open-lb", "拡大表示").on_click(cx.listener(
+                        menu_item("ctx-open-lb", s.ctx_open_lightbox).on_click(cx.listener(
                             move |this, _, _, cx| {
                                 this.card_context_menu = None;
                                 this.open_lightbox(image_id, cx);
@@ -86,7 +88,7 @@ impl MistDeckApp {
                         )),
                     )
                     .child(
-                        menu_item("ctx-open-with", "プログラムから開く...").on_click(cx.listener(
+                        menu_item("ctx-open-with", s.ctx_open_with).on_click(cx.listener(
                             move |this, _, _, cx| {
                                 this.card_context_menu = None;
                                 this.open_with_program(&path_open_with);
@@ -95,7 +97,7 @@ impl MistDeckApp {
                         )),
                     )
                     .child(
-                        menu_item("ctx-reveal", "エクスプローラーで表示").on_click(cx.listener(
+                        menu_item("ctx-reveal", s.ctx_reveal).on_click(cx.listener(
                             move |this, _, _, cx| {
                                 this.card_context_menu = None;
                                 this.reveal_in_explorer(&path_explorer);
@@ -104,17 +106,18 @@ impl MistDeckApp {
                         )),
                     )
                     .child(
-                        menu_item("ctx-copy-path", "元のファイルパスをコピー").on_click(
+                        menu_item("ctx-copy-path", s.ctx_copy_path).on_click(
                             cx.listener(move |this, _, _, cx| {
                                 this.card_context_menu = None;
-                                this.copy_text_to_clipboard(path_copy.clone(), "パス", cx);
+                                let label = this.language.s().path_label;
+                                this.copy_text_to_clipboard(path_copy.clone(), label, cx);
                             }),
                         ),
                     )
                     .child(div().h(px(1.0)).my_1().bg(rgb(theme::BORDER)))
                     .when_some(active_folder_id, |el, fid| {
                         el.child(
-                            menu_item("ctx-remove-from-folder", "グループから削除").on_click(
+                            menu_item("ctx-remove-from-folder", s.ctx_remove_from_group).on_click(
                                 cx.listener(move |this, _, _, cx| {
                                     this.card_context_menu = None;
                                     this.remove_selected_from_folder(fid, cx);
@@ -201,7 +204,7 @@ impl MistDeckApp {
                     .flex_col()
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(
-                        menu_item("ctx-group-rename", "名前を変更").on_click(cx.listener(
+                        menu_item("ctx-group-rename", self.language.s().rename).on_click(cx.listener(
                             move |this, _, window, cx| {
                                 this.group_context_menu = None;
                                 this.open_rename_group_dialog(group_id, window, cx);
@@ -219,7 +222,7 @@ impl MistDeckApp {
                             .text_color(rgb(theme::DANGER))
                             .cursor_pointer()
                             .hover(|s| s.bg(rgb(theme::DANGER_BG)))
-                            .child("削除")
+                            .child(self.language.s().delete)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.group_context_menu = None;
                                 this.confirm_delete_group_id = Some(group_id);
@@ -448,7 +451,7 @@ impl MistDeckApp {
                                     .text_color(rgb(theme::TEXT_SECONDARY))
                                     .cursor_pointer()
                                     .hover(|s| s.bg(rgb(theme::BG_CHIP_HOVER)))
-                                    .child("解除")
+                                    .child(self.language.s().clear)
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.filter.color_filter = None;
                                         this.color_picker_open = false;
@@ -463,6 +466,8 @@ impl MistDeckApp {
         const SLIDER_WIDTH: f32 = 204.0;
         const SLIDER_THUMB_SIZE: f32 = 12.0;
 
+        let lang = self.language;
+        let s = lang.s();
         let view_mode = self.view_mode;
         let current_sort = self.filter.sort;
         let current_field = self.filter.date_field;
@@ -546,7 +551,7 @@ impl MistDeckApp {
                     .flex_col()
                     .gap_0p5()
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .child(popup_section_label("表示モード"))
+                    .child(popup_section_label(s.disp_view_mode))
                     .child(
                         div()
                             .flex()
@@ -557,7 +562,7 @@ impl MistDeckApp {
                             .child(
                                 popup_seg_btn(
                                     "disp-mode-date",
-                                    "日付別",
+                                    s.disp_date_grouped,
                                     view_mode == ViewMode::DateGrouped,
                                 )
                                 .on_click(cx.listener(|this, _, _, cx| {
@@ -569,7 +574,7 @@ impl MistDeckApp {
                             .child(
                                 popup_seg_btn(
                                     "disp-mode-grid",
-                                    "グリッド",
+                                    s.disp_grid,
                                     view_mode == ViewMode::Grid,
                                 )
                                 .on_click(cx.listener(|this, _, _, cx| {
@@ -586,7 +591,7 @@ impl MistDeckApp {
                             .flex_row()
                             .items_center()
                             .justify_between()
-                            .child(popup_section_label("サムネイルサイズ"))
+                            .child(popup_section_label(s.disp_thumb_size))
                             .child(
                                 div()
                                     .pr_2()
@@ -652,10 +657,10 @@ impl MistDeckApp {
                             ),
                     )
                     .child(div().h(px(1.0)).my_1().bg(rgb(theme::BORDER)))
-                    .child(popup_section_label("並び順"))
+                    .child(popup_section_label(s.disp_sort))
                     .children(sorts.into_iter().enumerate().map(|(ix, sort)| {
                         let active = sort == current_sort;
-                        popup_option(("sort-opt", ix), sort.label(), active).on_click(cx.listener(
+                        popup_option(("sort-opt", ix), sort.label(lang), active).on_click(cx.listener(
                             move |this, _, _, cx| {
                                 this.filter.sort = sort;
                                 this.persist_display_settings();
@@ -664,10 +669,10 @@ impl MistDeckApp {
                         ))
                     }))
                     .child(div().h(px(1.0)).my_1().bg(rgb(theme::BORDER)))
-                    .child(popup_section_label("日付の基準"))
+                    .child(popup_section_label(s.disp_date_field))
                     .children(fields.into_iter().enumerate().map(|(ix, field)| {
                         let active = field == current_field;
-                        popup_option(("date-field-opt", ix), field.label(), active).on_click(
+                        popup_option(("date-field-opt", ix), field.label(lang), active).on_click(
                             cx.listener(move |this, _, _, cx| {
                                 this.filter.date_field = field;
                                 this.persist_display_settings();
@@ -676,7 +681,7 @@ impl MistDeckApp {
                         )
                     }))
                     .child(div().h(px(1.0)).my_1().bg(rgb(theme::BORDER)))
-                    .child(popup_section_label("日付の区切り"))
+                    .child(popup_section_label(s.disp_date_granularity))
                     .child(
                         div()
                             .flex()
@@ -686,7 +691,7 @@ impl MistDeckApp {
                             .py_0p5()
                             .children(grans.into_iter().enumerate().map(|(ix, gran)| {
                                 let active = gran == current_gran;
-                                popup_seg_btn(("gran-opt", ix), gran.label(), active).on_click(
+                                popup_seg_btn(("gran-opt", ix), gran.label(lang), active).on_click(
                                     cx.listener(move |this, _, _, cx| {
                                         this.date_granularity = gran;
                                         this.persist_display_settings();
@@ -694,11 +699,29 @@ impl MistDeckApp {
                                     }),
                                 )
                             })),
+                    )
+                    .child(div().h(px(1.0)).my_1().bg(rgb(theme::BORDER)))
+                    .child(popup_section_label(s.disp_language))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .gap_1()
+                            .px_1()
+                            .py_0p5()
+                            .children(Language::ALL.into_iter().enumerate().map(|(ix, opt_lang)| {
+                                let active = opt_lang == lang;
+                                popup_seg_btn(("lang-opt", ix), opt_lang.display_name(), active)
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.set_language(opt_lang, cx);
+                                    }))
+                            })),
                     ),
             )
     }
 
     pub(super) fn render_app_menu(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let s = self.language.s();
         div()
             .id("app-menu-backdrop")
             .absolute()
@@ -731,7 +754,7 @@ impl MistDeckApp {
                     .gap_0p5()
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(
-                        menu_item("menu-import-folder", "＋ フォルダを取り込む...").on_click(
+                        menu_item("menu-import-folder", s.menu_import_folder).on_click(
                             cx.listener(|this, _, _, cx| {
                                 this.menu_open = false;
                                 this.open_folder_import_dialog(cx);
@@ -740,7 +763,7 @@ impl MistDeckApp {
                         ),
                     )
                     .child(
-                        menu_item("menu-import-files", "＋ ファイルを取り込む...").on_click(
+                        menu_item("menu-import-files", s.menu_import_files).on_click(
                             cx.listener(|this, _, _, cx| {
                                 this.menu_open = false;
                                 this.open_files_import_dialog(cx);
@@ -750,7 +773,7 @@ impl MistDeckApp {
                     )
                     .child(div().h(px(1.0)).my_1().bg(rgb(theme::BORDER)))
                     .child(
-                        menu_item("menu-folder-mgr", "フォルダ管理...").on_click(cx.listener(
+                        menu_item("menu-folder-mgr", s.menu_folder_manager).on_click(cx.listener(
                             |this, _, _, cx| {
                                 this.menu_open = false;
                                 this.open_folder_manager(cx);
@@ -758,7 +781,7 @@ impl MistDeckApp {
                         )),
                     )
                     .child(
-                        menu_item("menu-auto-import", "自動取り込み・カメラ連携...").on_click(
+                        menu_item("menu-auto-import", s.menu_auto_import).on_click(
                             cx.listener(|this, _, _, cx| {
                                 this.menu_open = false;
                                 this.open_auto_import_dialog(cx);
@@ -766,7 +789,7 @@ impl MistDeckApp {
                         ),
                     )
                     .child(
-                        menu_item("menu-verify-links", "リンク切れを確認").on_click(
+                        menu_item("menu-verify-links", s.menu_verify_links).on_click(
                             cx.listener(|this, _, _, cx| {
                                 this.menu_open = false;
                                 this.verify_missing_files(cx);
@@ -785,7 +808,7 @@ impl MistDeckApp {
                             .text_color(rgb(theme::DANGER))
                             .cursor_pointer()
                             .hover(|s| s.bg(rgb(theme::DANGER_BG)))
-                            .child("アプリを終了")
+                            .child(s.menu_quit_app)
                             .on_click(cx.listener(|_, _, _, cx| {
                                 cx.quit();
                             })),

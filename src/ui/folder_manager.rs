@@ -10,6 +10,8 @@ use super::{DragFolder, ManageDeleteKind, MistDeckApp, theme};
 
 impl MistDeckApp {
     pub fn render_folder_manager_dialog(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let lang = self.language;
+        let s = lang.s();
         let tab = self.folder_manager_tab;
         let query = self.folder_manager_query.trim().to_lowercase();
         let watch_keys: HashSet<String> = self
@@ -77,7 +79,7 @@ impl MistDeckApp {
                                     .text_size(px(15.0))
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
                                     .text_color(rgb(theme::TEXT_PRIMARY))
-                                    .child("フォルダ管理"),
+                                    .child(s.fm_title),
                             )
                             .child(
                                 div()
@@ -108,7 +110,7 @@ impl MistDeckApp {
                             .child(
                                 tab_btn(
                                     "fm-tab-disk",
-                                    format!("取り込みフォルダ ({})", self.disk_folders.len()),
+                                    lang.fmt_folder_tab_label(self.disk_folders.len()),
                                     tab == ManageViewTab::DiskFolders,
                                 )
                                 .on_click(cx.listener(|this, _, _, cx| {
@@ -121,7 +123,7 @@ impl MistDeckApp {
                             .child(
                                 tab_btn(
                                     "fm-tab-groups",
-                                    format!("グループ ({})", self.folders.len()),
+                                    lang.fmt_group_tab_label(self.folders.len()),
                                     tab == ManageViewTab::Groups,
                                 )
                                 .on_click(cx.listener(|this, _, _, cx| {
@@ -145,7 +147,7 @@ impl MistDeckApp {
                                         .child(self.folder_manager_search_input.clone()),
                                 )
                                 .child(
-                                    small_btn("btn-fm-disk-sel-all", "すべて選択").on_click(
+                                    small_btn("btn-fm-disk-sel-all", s.fm_select_all).on_click(
                                         cx.listener(move |this, _, _, cx| {
                                             this.selected_disk_folders = visible_paths.clone();
                                             cx.notify();
@@ -153,7 +155,7 @@ impl MistDeckApp {
                                     ),
                                 )
                                 .child(
-                                    small_btn("btn-fm-disk-sel-clear", "選択解除").on_click(
+                                    small_btn("btn-fm-disk-sel-clear", s.fm_select_clear).on_click(
                                         cx.listener(|this, _, _, cx| {
                                             this.selected_disk_folders.clear();
                                             cx.notify();
@@ -182,7 +184,7 @@ impl MistDeckApp {
                                             .text_size(px(12.0))
                                             .text_color(rgb(theme::TEXT_MUTED))
                                             .text_center()
-                                            .child("該当するフォルダはありません"),
+                                            .child(s.fm_no_folders),
                                     )
                                 })
                                 .children(filtered_disk.into_iter().enumerate().map(|(ix, entry)| {
@@ -256,15 +258,14 @@ impl MistDeckApp {
                                                         )
                                                         .when(is_watched, |el| {
                                                             el.child(badge(
-                                                                "自動取込",
+                                                                s.fm_auto_import_badge,
                                                                 theme::ACCENT,
                                                             ))
                                                         })
                                                         .when(entry.missing_count > 0, |el| {
                                                             el.child(badge(
-                                                                format!(
-                                                                    "リンク切れ {}",
-                                                                    entry.missing_count
+                                                                lang.fmt_missing_badge(
+                                                                    entry.missing_count,
                                                                 ),
                                                                 theme::DANGER,
                                                             ))
@@ -287,7 +288,7 @@ impl MistDeckApp {
                                                 .items_end()
                                                 .text_size(px(11.0))
                                                 .text_color(rgb(theme::TEXT_SECONDARY))
-                                                .child(format!("{} 件", entry.image_count))
+                                                .child(lang.fmt_items_count(entry.image_count))
                                                 .child(
                                                     div()
                                                         .text_size(px(10.0))
@@ -304,7 +305,7 @@ impl MistDeckApp {
                                                 .child(
                                                     small_btn(
                                                         ("fm-disk-open", ix),
-                                                        "開く",
+                                                        s.fm_open,
                                                     )
                                                     .on_mouse_down(
                                                         MouseButton::Left,
@@ -321,7 +322,7 @@ impl MistDeckApp {
                                                 .child(
                                                     small_btn(
                                                         ("fm-disk-rescan", ix),
-                                                        "再スキャン",
+                                                        s.fm_rescan,
                                                     )
                                                     .on_mouse_down(
                                                         MouseButton::Left,
@@ -370,11 +371,7 @@ impl MistDeckApp {
                                                 } else {
                                                     rgb(theme::TEXT_MUTED)
                                                 })
-                                                .child(if sel_disk_count > 0 {
-                                                    format!("選択 ({sel_disk_count}) をDBから削除")
-                                                } else {
-                                                    "選択フォルダをDBから削除".to_string()
-                                                })
+                                                .child(lang.fmt_del_disk_folders_btn(sel_disk_count))
                                                 .on_click(cx.listener(|this, _, _, cx| {
                                                     if !this.selected_disk_folders.is_empty() {
                                                         this.manage_delete_confirm =
@@ -389,7 +386,7 @@ impl MistDeckApp {
                                             el.child(
                                                 small_btn(
                                                     "btn-fm-disk-watch",
-                                                    "自動監視に追加",
+                                                    s.fm_add_watch,
                                                 )
                                                 .on_click(cx.listener(|this, _, _, cx| {
                                                     let paths =
@@ -412,9 +409,7 @@ impl MistDeckApp {
                                             .text_size(px(11.5))
                                             .text_color(rgb(theme::DANGER))
                                             .cursor_pointer()
-                                            .child(format!(
-                                                "リンク切れ ({total_missing}) を削除"
-                                            ))
+                                            .child(lang.fmt_del_missing_btn(total_missing))
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 this.manage_delete_confirm =
                                                     Some(ManageDeleteKind::MissingImages(
@@ -488,7 +483,7 @@ impl MistDeckApp {
                                             .border_color(rgb(theme::BORDER_ACTIVE))
                                     })
                                     .on_drag(
-                                        DragFolder::new(fid, fname),
+                                        DragFolder::new(fid, fname, lang),
                                         |info: &DragFolder, position, _, cx| {
                                             cx.new(|_| info.clone().with_position(position))
                                         },
@@ -544,12 +539,12 @@ impl MistDeckApp {
                                                 div()
                                                     .text_size(px(11.0))
                                                     .text_color(rgb(theme::TEXT_MUTED))
-                                                    .child(format!("{} 件", f.image_count)),
+                                                    .child(lang.fmt_items_count(f.image_count)),
                                             )
                                             .child(
                                                 small_btn(
                                                     ("fm-grp-rename", fid as usize),
-                                                    "名前変更",
+                                                    s.rename,
                                                 )
                                                 .on_mouse_down(MouseButton::Left, |_, _, cx| {
                                                     cx.stop_propagation()
@@ -602,7 +597,7 @@ impl MistDeckApp {
                                 .justify_end()
                                 .gap_2()
                                 .child(
-                                    small_btn("btn-fm-grp-sel-all", "すべて選択").on_click(
+                                    small_btn("btn-fm-grp-sel-all", s.fm_select_all).on_click(
                                         cx.listener(move |this, _, _, cx| {
                                             this.selected_manage_group_ids = all_group_ids.clone();
                                             cx.notify();
@@ -610,7 +605,7 @@ impl MistDeckApp {
                                     ),
                                 )
                                 .child(
-                                    small_btn("btn-fm-grp-sel-clear", "選択解除").on_click(
+                                    small_btn("btn-fm-grp-sel-clear", s.fm_select_clear).on_click(
                                         cx.listener(|this, _, _, cx| {
                                             this.selected_manage_group_ids.clear();
                                             cx.notify();
@@ -638,7 +633,7 @@ impl MistDeckApp {
                                             .text_size(px(12.0))
                                             .text_color(rgb(theme::TEXT_MUTED))
                                             .text_center()
-                                            .child("グループがありません"),
+                                            .child(s.fm_no_groups),
                                     )
                                 })
                                 .children(group_elements),
@@ -666,11 +661,7 @@ impl MistDeckApp {
                                         } else {
                                             rgb(theme::TEXT_MUTED)
                                         })
-                                        .child(if sel_group_count > 0 {
-                                            format!("選択グループ ({sel_group_count}) を一括削除")
-                                        } else {
-                                            "選択グループを一括削除".to_string()
-                                        })
+                                        .child(lang.fmt_del_groups_btn(sel_group_count))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             if !this.selected_manage_group_ids.is_empty() {
                                                 this.manage_delete_confirm =

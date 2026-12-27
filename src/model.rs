@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 
 use chrono::{Datelike, Local, TimeZone};
 
+use crate::i18n::Language;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ColorSwatch {
     pub r: u8,
@@ -221,11 +223,14 @@ pub enum DateField {
 }
 
 impl DateField {
-    pub fn label(self) -> &'static str {
-        match self {
-            DateField::Effective => "撮影/作成日",
-            DateField::Imported => "取込日",
-            DateField::Modified => "更新日",
+    pub fn label(self, lang: Language) -> &'static str {
+        match (self, lang) {
+            (DateField::Effective, Language::Ja) => "撮影/作成日",
+            (DateField::Effective, Language::En) => "Taken / Created",
+            (DateField::Imported, Language::Ja) => "取込日",
+            (DateField::Imported, Language::En) => "Imported",
+            (DateField::Modified, Language::Ja) => "更新日",
+            (DateField::Modified, Language::En) => "Modified",
         }
     }
 
@@ -255,11 +260,14 @@ pub enum DateGranularity {
 }
 
 impl DateGranularity {
-    pub fn label(self) -> &'static str {
-        match self {
-            DateGranularity::Day => "日",
-            DateGranularity::Month => "月",
-            DateGranularity::Year => "年",
+    pub fn label(self, lang: Language) -> &'static str {
+        match (self, lang) {
+            (DateGranularity::Day, Language::Ja) => "日",
+            (DateGranularity::Day, Language::En) => "Day",
+            (DateGranularity::Month, Language::Ja) => "月",
+            (DateGranularity::Month, Language::En) => "Month",
+            (DateGranularity::Year, Language::Ja) => "年",
+            (DateGranularity::Year, Language::En) => "Year",
         }
     }
 
@@ -293,15 +301,22 @@ pub enum SortBy {
 }
 
 impl SortBy {
-    pub fn label(self) -> &'static str {
-        match self {
-            SortBy::DateDesc => "日付 新しい順",
-            SortBy::DateAsc => "日付 古い順",
-            SortBy::NameAsc => "名前 A→Z",
-            SortBy::NameDesc => "名前 Z→A",
-            SortBy::SizeDesc => "サイズ 大きい順",
-            SortBy::RatingDesc => "評価 高い順",
-            SortBy::ImportedDesc => "取込 新しい順",
+    pub fn label(self, lang: Language) -> &'static str {
+        match (self, lang) {
+            (SortBy::DateDesc, Language::Ja) => "日付 新しい順",
+            (SortBy::DateDesc, Language::En) => "Date (Newest)",
+            (SortBy::DateAsc, Language::Ja) => "日付 古い順",
+            (SortBy::DateAsc, Language::En) => "Date (Oldest)",
+            (SortBy::NameAsc, Language::Ja) => "名前 A→Z",
+            (SortBy::NameAsc, Language::En) => "Name (A→Z)",
+            (SortBy::NameDesc, Language::Ja) => "名前 Z→A",
+            (SortBy::NameDesc, Language::En) => "Name (Z→A)",
+            (SortBy::SizeDesc, Language::Ja) => "サイズ 大きい順",
+            (SortBy::SizeDesc, Language::En) => "Size (Largest)",
+            (SortBy::RatingDesc, Language::Ja) => "評価 高い順",
+            (SortBy::RatingDesc, Language::En) => "Rating (Highest)",
+            (SortBy::ImportedDesc, Language::Ja) => "取込 新しい順",
+            (SortBy::ImportedDesc, Language::En) => "Imported (Newest)",
         }
     }
 
@@ -344,6 +359,7 @@ pub struct DisplaySettings {
     pub tile_size: f32,
     pub sidebar_width: f32,
     pub show_inspector: bool,
+    pub language: Language,
 }
 
 impl Default for DisplaySettings {
@@ -356,6 +372,7 @@ impl Default for DisplaySettings {
             tile_size: 180.0,
             sidebar_width: 236.0,
             show_inspector: true,
+            language: Language::Ja,
         }
     }
 }
@@ -434,15 +451,23 @@ pub fn effective_timestamp(img: &ImageRecord, field: DateField) -> i64 {
     }
 }
 
-pub fn format_date_key_and_label(ts: i64, granularity: DateGranularity) -> (String, String) {
+pub fn format_date_key_and_label(
+    ts: i64,
+    granularity: DateGranularity,
+    lang: Language,
+) -> (String, String) {
     let Some(dt) = Local.timestamp_opt(ts, 0).single() else {
-        return ("unknown".to_string(), "日付不明".to_string());
+        let label = match lang {
+            Language::Ja => "日付不明",
+            Language::En => "Unknown Date",
+        };
+        return ("unknown".to_string(), label.to_string());
     };
     let year = dt.year();
     let month = dt.month();
     let day = dt.day();
-    match granularity {
-        DateGranularity::Day => {
+    match (granularity, lang) {
+        (DateGranularity::Day, Language::Ja) => {
             const WEEKDAYS: [&str; 7] = ["日", "月", "火", "水", "木", "金", "土"];
             let wd = WEEKDAYS[dt.weekday().num_days_from_sunday() as usize];
             (
@@ -450,11 +475,20 @@ pub fn format_date_key_and_label(ts: i64, granularity: DateGranularity) -> (Stri
                 format!("{year:04}年{month:02}月{day:02}日 ({wd})"),
             )
         }
-        DateGranularity::Month => (
+        (DateGranularity::Day, Language::En) => (
+            format!("{year:04}-{month:02}-{day:02}"),
+            dt.format("%b %d, %Y (%a)").to_string(),
+        ),
+        (DateGranularity::Month, Language::Ja) => (
             format!("{year:04}-{month:02}"),
             format!("{year:04}年{month:02}月"),
         ),
-        DateGranularity::Year => (format!("{year:04}"), format!("{year:04}年")),
+        (DateGranularity::Month, Language::En) => (
+            format!("{year:04}-{month:02}"),
+            dt.format("%b %Y").to_string(),
+        ),
+        (DateGranularity::Year, Language::Ja) => (format!("{year:04}"), format!("{year:04}年")),
+        (DateGranularity::Year, Language::En) => (format!("{year:04}"), format!("{year:04}")),
     }
 }
 
@@ -463,11 +497,12 @@ pub fn group_images_by_date(
     field: DateField,
     granularity: DateGranularity,
     descending: bool,
+    lang: Language,
 ) -> Vec<DateGroup> {
     let mut buckets: BTreeMap<String, (String, Vec<usize>)> = BTreeMap::new();
     for (idx, img) in images.iter().enumerate() {
         let ts = effective_timestamp(img, field);
-        let (key, label) = format_date_key_and_label(ts, granularity);
+        let (key, label) = format_date_key_and_label(ts, granularity, lang);
         buckets
             .entry(key)
             .or_insert_with(|| (label, Vec::new()))
@@ -561,12 +596,15 @@ pub fn format_file_size(bytes: u64) -> String {
     }
 }
 
-pub fn format_timestamp_full(ts: i64) -> String {
+pub fn format_timestamp_full(ts: i64, lang: Language) -> String {
     Local
         .timestamp_opt(ts, 0)
         .single()
         .map(|dt| dt.format("%Y/%m/%d %H:%M").to_string())
-        .unwrap_or_else(|| "不明".to_string())
+        .unwrap_or_else(|| match lang {
+            Language::Ja => "不明".to_string(),
+            Language::En => "Unknown".to_string(),
+        })
 }
 
 pub fn hsv_to_rgb(h: f32, s: f32, v: f32) -> (u8, u8, u8) {
@@ -674,17 +712,23 @@ mod tests {
     #[test]
     fn format_date_key_and_label_handles_all_granularities() {
         let ts = local_ts(2026, 12, 26, 10, 30); // Saturday
-        let (k, l) = format_date_key_and_label(ts, DateGranularity::Day);
+        let (k, l) = format_date_key_and_label(ts, DateGranularity::Day, Language::Ja);
         assert_eq!(k, "2026-12-26");
         assert_eq!(l, "2026年12月26日 (土)");
+        let (_, l_en) = format_date_key_and_label(ts, DateGranularity::Day, Language::En);
+        assert_eq!(l_en, "Dec 26, 2026 (Sat)");
 
-        let (k, l) = format_date_key_and_label(ts, DateGranularity::Month);
+        let (k, l) = format_date_key_and_label(ts, DateGranularity::Month, Language::Ja);
         assert_eq!(k, "2026-12");
         assert_eq!(l, "2026年12月");
+        let (_, l_en) = format_date_key_and_label(ts, DateGranularity::Month, Language::En);
+        assert_eq!(l_en, "Dec 2026");
 
-        let (k, l) = format_date_key_and_label(ts, DateGranularity::Year);
+        let (k, l) = format_date_key_and_label(ts, DateGranularity::Year, Language::Ja);
         assert_eq!(k, "2026");
         assert_eq!(l, "2026年");
+        let (_, l_en) = format_date_key_and_label(ts, DateGranularity::Year, Language::En);
+        assert_eq!(l_en, "2026");
     }
 
     #[test]
@@ -700,14 +744,26 @@ mod tests {
             make_img(4, Some(d3), d3, d3, d3),
         ];
 
-        let desc = group_images_by_date(&images, DateField::Effective, DateGranularity::Day, true);
+        let desc = group_images_by_date(
+            &images,
+            DateField::Effective,
+            DateGranularity::Day,
+            true,
+            Language::Ja,
+        );
         assert_eq!(desc.len(), 3);
         assert_eq!(desc[0].key, "2026-12-26");
         assert_eq!(desc[0].image_indices, vec![1, 2]);
         assert_eq!(desc[1].key, "2026-12-20");
         assert_eq!(desc[2].key, "2025-05-01");
 
-        let asc = group_images_by_date(&images, DateField::Effective, DateGranularity::Month, false);
+        let asc = group_images_by_date(
+            &images,
+            DateField::Effective,
+            DateGranularity::Month,
+            false,
+            Language::En,
+        );
         assert_eq!(asc.len(), 2);
         assert_eq!(asc[0].key, "2025-05");
         assert_eq!(asc[1].key, "2026-12");

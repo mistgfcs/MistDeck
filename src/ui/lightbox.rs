@@ -90,7 +90,10 @@ impl MistDeckApp {
             .map(PathBuf::from);
         let title = rec.display_title().to_string();
         let path_str = rec.file_path.clone();
-        let date_str = format_timestamp_full(effective_timestamp(rec, self.filter.date_field));
+        let date_str = format_timestamp_full(
+            effective_timestamp(rec, self.filter.date_field),
+            self.language,
+        );
         let meta = format!(
             "{} × {} px  |  {}  |  {}  |  {} / {}",
             rec.width,
@@ -113,16 +116,19 @@ impl MistDeckApp {
             .h(px(draw_h))
             .object_fit(ObjectFit::Contain)
             .with_loading(|| div().into_any_element())
-            .with_fallback(|| {
-                div()
-                    .size_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_size(px(13.0))
-                    .text_color(rgb(theme::TEXT_MUTED))
-                    .child("画像を読み込めませんでした")
-                    .into_any_element()
+            .with_fallback({
+                let msg = self.language.s().lb_load_failed;
+                move || {
+                    div()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(px(13.0))
+                        .text_color(rgb(theme::TEXT_MUTED))
+                        .child(msg)
+                        .into_any_element()
+                }
             });
 
         let stage_content = if full_ready {
@@ -160,7 +166,7 @@ impl MistDeckApp {
                         .border_color(rgb(theme::BORDER))
                         .text_size(px(11.0))
                         .text_color(rgb(theme::TEXT_SECONDARY))
-                        .child("高解像度読込中..."),
+                        .child(self.language.s().lb_loading_hi_res),
                 )
                 .into_any_element()
         } else {
@@ -184,7 +190,7 @@ impl MistDeckApp {
                                 .border_color(rgb(theme::BORDER))
                                 .text_size(px(12.5))
                                 .text_color(rgb(theme::TEXT_SECONDARY))
-                                .child("画像を読み込み中..."),
+                                .child(self.language.s().lb_loading),
                         ),
                 )
                 .child(full_img)
@@ -314,7 +320,7 @@ impl MistDeckApp {
                                     .child(format!("{display_pct:.0}%")),
                             )
                             .child(
-                                lb_btn("lb-close", "閉じる (Esc)")
+                                lb_btn("lb-close", self.language.s().lb_close)
                                     .on_mouse_down(MouseButton::Left, |_, _, cx| {
                                         cx.stop_propagation();
                                     })

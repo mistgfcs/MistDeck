@@ -1,6 +1,7 @@
 use anyhow::Result;
 use rusqlite::params;
 
+use crate::i18n::Language;
 use crate::model::{
     CameraSyncSettings, DateField, DateGranularity, DisplaySettings, SortBy, ViewMode, WatchFolder,
 };
@@ -177,6 +178,11 @@ impl Database {
                     "0" | "false" => settings.show_inspector = false,
                     _ => {}
                 },
+                "language" => {
+                    if let Some(lang) = Language::from_str_key(&v) {
+                        settings.language = lang;
+                    }
+                }
                 _ => {}
             }
         }
@@ -204,6 +210,7 @@ impl Database {
                     "show_inspector",
                     if settings.show_inspector { "1" } else { "0" }.to_string(),
                 ),
+                ("language", settings.language.as_str().to_string()),
             ];
             for (k, v) in pairs {
                 stmt.execute(params![k, v])?;

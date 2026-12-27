@@ -11,12 +11,10 @@ impl MistDeckApp {
         ids: &[i64],
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let lang = self.language;
+        let s = lang.s();
         let count = ids.len();
-        let message = if count <= 1 {
-            "選択中の画像をライブラリから削除しますか？".to_string()
-        } else {
-            format!("選択中の {count} 件の画像をライブラリから削除しますか？")
-        };
+        let message = lang.fmt_delete_images_confirm(count);
 
         div()
             .id("delete-confirm-backdrop")
@@ -54,7 +52,7 @@ impl MistDeckApp {
                             .text_size(px(14.5))
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(rgb(theme::TEXT_PRIMARY))
-                            .child("削除の確認"),
+                            .child(s.dlg_del_title),
                     )
                     .child(
                         div()
@@ -71,7 +69,7 @@ impl MistDeckApp {
                                 div()
                                     .text_size(px(11.5))
                                     .text_color(rgb(theme::TEXT_MUTED))
-                                    .child("データベースからのみ削除され、元の画像ファイルは削除されません。"),
+                                    .child(s.dlg_del_note),
                             ),
                     )
                     .child(
@@ -94,7 +92,7 @@ impl MistDeckApp {
                                     .text_color(rgb(theme::TEXT_PRIMARY))
                                     .cursor_pointer()
                                     .hover(|s| s.bg(rgb(theme::BG_CHIP_HOVER)))
-                                    .child("キャンセル")
+                                    .child(s.cancel)
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.confirm_delete_ids = None;
                                         cx.notify();
@@ -111,7 +109,7 @@ impl MistDeckApp {
                                     .text_color(rgb(0xFFFFFF))
                                     .cursor_pointer()
                                     .hover(|s| s.opacity(0.9))
-                                    .child("削除")
+                                    .child(s.delete)
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.confirm_delete_from_library(cx);
                                     })),
@@ -125,17 +123,19 @@ impl MistDeckApp {
         group_id: i64,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let lang = self.language;
+        let s = lang.s();
         let name = self
             .folders
             .iter()
             .find(|f| f.id == group_id)
             .map(|f| f.name.clone())
-            .unwrap_or_else(|| "グループ".to_string());
+            .unwrap_or_else(|| s.group_fallback.to_string());
         let has_children = self.folders.iter().any(|f| f.parent_id == Some(group_id));
         let note = if has_children {
-            "子グループも一緒に削除されます。元の画像ファイルやライブラリ内の画像は削除されません。"
+            s.dlg_del_group_note_children
         } else {
-            "元の画像ファイルやライブラリ内の画像は削除されません。"
+            s.dlg_del_group_note
         };
 
         div()
@@ -174,7 +174,7 @@ impl MistDeckApp {
                             .text_size(px(14.5))
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(rgb(theme::TEXT_PRIMARY))
-                            .child("グループの削除"),
+                            .child(s.dlg_del_group_title),
                     )
                     .child(
                         div()
@@ -185,7 +185,7 @@ impl MistDeckApp {
                                 div()
                                     .text_size(px(12.5))
                                     .text_color(rgb(theme::TEXT_PRIMARY))
-                                    .child(format!("グループ「{name}」を削除しますか？")),
+                                    .child(lang.fmt_delete_group_confirm(&name)),
                             )
                             .child(
                                 div()
@@ -214,7 +214,7 @@ impl MistDeckApp {
                                     .text_color(rgb(theme::TEXT_PRIMARY))
                                     .cursor_pointer()
                                     .hover(|s| s.bg(rgb(theme::BG_CHIP_HOVER)))
-                                    .child("キャンセル")
+                                    .child(s.cancel)
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.confirm_delete_group_id = None;
                                         cx.notify();
@@ -231,7 +231,7 @@ impl MistDeckApp {
                                     .text_color(rgb(0xFFFFFF))
                                     .cursor_pointer()
                                     .hover(|s| s.opacity(0.9))
-                                    .child("削除")
+                                    .child(s.delete)
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.confirm_delete_group(cx);
                                     })),
@@ -245,6 +245,7 @@ impl MistDeckApp {
         dialog: &FolderImportDialog,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let s = self.language.s();
         let folder_display = dialog.folder_path.to_string_lossy().to_string();
         let dir_name = dialog
             .folder_path
@@ -305,7 +306,7 @@ impl MistDeckApp {
                                     .text_size(px(14.5))
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
                                     .text_color(rgb(theme::TEXT_PRIMARY))
-                                    .child("フォルダの取り込み"),
+                                    .child(s.dlg_import_folder_title),
                             )
                             .child(
                                 div()
@@ -330,7 +331,7 @@ impl MistDeckApp {
                                     .text_size(px(11.5))
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
                                     .text_color(rgb(theme::TEXT_SECONDARY))
-                                    .child("グループ"),
+                                    .child(s.insp_groups),
                             )
                             .child(
                                 div()
@@ -358,7 +359,7 @@ impl MistDeckApp {
                                                     s.bg(rgb(theme::BG_CHIP_HOVER))
                                                         .text_color(rgb(theme::TEXT_PRIMARY))
                                                 })
-                                                .child("フォルダ名")
+                                                .child(s.dlg_import_use_dirname)
                                                 .on_click(cx.listener(move |this, _, _, cx| {
                                                     let n = name_for_btn.clone();
                                                     this.import_new_group_input
@@ -408,7 +409,7 @@ impl MistDeckApp {
                                                 rgb(theme::TEXT_SECONDARY)
                                             })
                                             .hover(|s| s.bg(rgb(theme::BG_SELECTED)))
-                                            .child("指定なし")
+                                            .child(s.none)
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 if let Some(d) = this.folder_import_dialog.as_mut()
                                                 {
@@ -467,7 +468,7 @@ impl MistDeckApp {
                                     .text_size(px(11.5))
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
                                     .text_color(rgb(theme::TEXT_SECONDARY))
-                                    .child("タグ"),
+                                    .child(s.insp_tags),
                             )
                             .when(!selected_tags.is_empty(), |el| {
                                 el.child(
@@ -593,7 +594,7 @@ impl MistDeckApp {
                                     .text_color(rgb(theme::TEXT_PRIMARY))
                                     .cursor_pointer()
                                     .hover(|s| s.bg(rgb(theme::BG_CHIP_HOVER)))
-                                    .child("キャンセル")
+                                    .child(s.cancel)
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.folder_import_dialog = None;
                                         cx.notify();
@@ -610,7 +611,7 @@ impl MistDeckApp {
                                     .text_color(rgb(0xFFFFFF))
                                     .cursor_pointer()
                                     .hover(|s| s.bg(rgb(theme::ACCENT_HOVER)))
-                                    .child("取り込み開始")
+                                    .child(s.dlg_import_start)
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.confirm_folder_import(cx);
                                     })),
@@ -624,12 +625,14 @@ impl MistDeckApp {
         tag_id: i64,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let lang = self.language;
+        let s = lang.s();
         let (name, count) = self
             .tags
             .iter()
             .find(|t| t.id == tag_id)
             .map(|t| (t.name.clone(), t.image_count))
-            .unwrap_or_else(|| ("タグ".to_string(), 0));
+            .unwrap_or_else(|| (s.tag_fallback.to_string(), 0));
 
         div()
             .id("tag-delete-confirm-backdrop")
@@ -667,7 +670,7 @@ impl MistDeckApp {
                             .text_size(px(14.5))
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(rgb(theme::TEXT_PRIMARY))
-                            .child("タグの削除"),
+                            .child(s.dlg_del_tag_title),
                     )
                     .child(
                         div()
@@ -678,15 +681,13 @@ impl MistDeckApp {
                                 div()
                                     .text_size(px(12.5))
                                     .text_color(rgb(theme::TEXT_PRIMARY))
-                                    .child(format!(
-                                        "タグ「{name}」は {count} 件の画像に割り当てられています。削除しますか？"
-                                    )),
+                                    .child(lang.fmt_delete_tag_confirm(&name, count)),
                             )
                             .child(
                                 div()
                                     .text_size(px(11.5))
                                     .text_color(rgb(theme::TEXT_MUTED))
-                                    .child("画像からこのタグの割り当てが解除されます。画像自体は削除されません。"),
+                                    .child(s.dlg_del_tag_note),
                             ),
                     )
                     .child(
@@ -709,7 +710,7 @@ impl MistDeckApp {
                                     .text_color(rgb(theme::TEXT_PRIMARY))
                                     .cursor_pointer()
                                     .hover(|s| s.bg(rgb(theme::BG_CHIP_HOVER)))
-                                    .child("キャンセル")
+                                    .child(s.cancel)
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.confirm_delete_tag_id = None;
                                         cx.notify();
@@ -726,7 +727,7 @@ impl MistDeckApp {
                                     .text_color(rgb(0xFFFFFF))
                                     .cursor_pointer()
                                     .hover(|s| s.opacity(0.9))
-                                    .child("削除")
+                                    .child(s.delete)
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.confirm_delete_tag(cx);
                                     })),
@@ -736,6 +737,7 @@ impl MistDeckApp {
     }
 
     pub fn render_group_rename_dialog(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let s = self.language.s();
         div()
             .id("group-rename-backdrop")
             .absolute()
@@ -772,7 +774,7 @@ impl MistDeckApp {
                             .text_size(px(14.5))
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(rgb(theme::TEXT_PRIMARY))
-                            .child("グループ名の変更"),
+                            .child(s.dlg_rename_group_title),
                     )
                     .child(self.rename_group_input.clone())
                     .child(
@@ -782,7 +784,7 @@ impl MistDeckApp {
                             .justify_end()
                             .gap_2()
                             .child(
-                                small_btn("btn-rename-cancel", "キャンセル").on_click(cx.listener(
+                                small_btn("btn-rename-cancel", s.cancel).on_click(cx.listener(
                                     |this, _, _, cx| {
                                         this.renaming_group_id = None;
                                         cx.notify();
@@ -800,7 +802,7 @@ impl MistDeckApp {
                                     .text_color(rgb(0xFFFFFF))
                                     .cursor_pointer()
                                     .hover(|s| s.bg(rgb(theme::ACCENT_HOVER)))
-                                    .child("変更")
+                                    .child(s.change)
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.confirm_rename_group(cx);
                                     })),
@@ -814,24 +816,23 @@ impl MistDeckApp {
         kind: &ManageDeleteKind,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let lang = self.language;
+        let s = lang.s();
         let (title, body, note) = match kind {
             ManageDeleteKind::DiskFolders(paths) => (
-                "フォルダの登録を削除",
-                format!(
-                    "選択した {} 個のフォルダ内の画像をすべてDBから削除しますか？",
-                    paths.len()
-                ),
-                "データベースからのみ削除され、ディスク上の元ファイルは削除されません。",
+                s.dlg_mgr_del_folders_title,
+                lang.fmt_delete_disk_folders_confirm(paths.len()),
+                s.dlg_mgr_del_folders_note,
             ),
             ManageDeleteKind::MissingImages(count) => (
-                "リンク切れを一括削除",
-                format!("リンク切れの画像 {count} 件をDBから削除しますか？"),
-                "データベースの記録のみを削除します。",
+                s.dlg_mgr_del_missing_title,
+                lang.fmt_delete_missing_confirm(*count),
+                s.dlg_mgr_del_missing_note,
             ),
             ManageDeleteKind::Groups(ids) => (
-                "グループを一括削除",
-                format!("選択した {} 個のグループを削除しますか？", ids.len()),
-                "子グループも一緒に削除されます。画像自体は削除されません。",
+                s.dlg_mgr_del_groups_title,
+                lang.fmt_delete_groups_batch_confirm(ids.len()),
+                s.dlg_mgr_del_groups_note,
             ),
         };
 
@@ -898,7 +899,7 @@ impl MistDeckApp {
                             .justify_end()
                             .gap_2()
                             .child(
-                                small_btn("btn-mgr-del-cancel", "キャンセル").on_click(cx.listener(
+                                small_btn("btn-mgr-del-cancel", s.cancel).on_click(cx.listener(
                                     |this, _, _, cx| {
                                         this.manage_delete_confirm = None;
                                         cx.notify();
@@ -916,7 +917,7 @@ impl MistDeckApp {
                                     .text_color(rgb(0xFFFFFF))
                                     .cursor_pointer()
                                     .hover(|s| s.opacity(0.9))
-                                    .child("削除")
+                                    .child(s.delete)
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.confirm_manage_delete(cx);
                                     })),

@@ -62,6 +62,7 @@ impl MistDeckApp {
     pub fn render_inspector(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let count = self.selected_ids.len();
 
+        let s = self.language.s();
         let body = if count == 0 {
             div()
                 .flex_1()
@@ -71,7 +72,7 @@ impl MistDeckApp {
                 .p_4()
                 .text_size(px(12.5))
                 .text_color(rgb(theme::TEXT_MUTED))
-                .child("画像を選択すると詳細を表示します")
+                .child(s.insp_empty_hint)
                 .into_any_element()
         } else if count > 1 {
             self.render_multi_inspector(count, cx).into_any_element()
@@ -96,6 +97,8 @@ impl MistDeckApp {
     }
 
     fn render_multi_inspector(&self, count: usize, cx: &mut Context<Self>) -> impl IntoElement {
+        let lang = self.language;
+        let s = lang.s();
         let selected_ids = self.selected_ids.clone();
         let group_picker_open = self.inspector_group_picker_open;
         let tag_picker_open = self.tag_picker_mode == Some(TagPickerMode::Inspector);
@@ -111,7 +114,7 @@ impl MistDeckApp {
                 div()
                     .text_size(px(14.0))
                     .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .child(format!("{count} 枚の画像を選択中")),
+                    .child(lang.fmt_selected_images(count)),
             )
             // Batch rating
             .child(
@@ -119,7 +122,7 @@ impl MistDeckApp {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .child(field_label("一括評価"))
+                    .child(field_label(s.insp_batch_rating))
                     .child(self.render_star_row(0, cx)),
             )
             // Batch tag add
@@ -134,7 +137,7 @@ impl MistDeckApp {
                             .flex_row()
                             .items_center()
                             .justify_between()
-                            .child(field_label("一括タグ追加"))
+                            .child(field_label(s.insp_batch_tag_add))
                             .child(
                                 picker_toggle_btn("btn-insp-tag-picker", tag_picker_open)
                                     .relative()
@@ -187,7 +190,7 @@ impl MistDeckApp {
                             .flex_row()
                             .items_center()
                             .justify_between()
-                            .child(field_label("一括グループ追加"))
+                            .child(field_label(s.insp_batch_group_add))
                             .child(
                                 picker_toggle_btn("btn-insp-group-picker", group_picker_open)
                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -213,6 +216,8 @@ impl MistDeckApp {
         rec: crate::model::ImageRecord,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let lang = self.language;
+        let s = lang.s();
         let img_id = rec.id;
         let thumb_source = rec
             .thumb_path
@@ -259,7 +264,7 @@ impl MistDeckApp {
                         .flex()
                         .flex_col()
                         .gap_1()
-                        .child(field_label("カラーパレット"))
+                        .child(field_label(s.insp_color_palette))
                         .child(
                             div()
                                 .flex()
@@ -281,7 +286,7 @@ impl MistDeckApp {
                                             if this.filter.color_filter == Some(rgb_val) {
                                                 this.filter.color_filter = None;
                                                 this.status_message =
-                                                    Some("色フィルタを解除しました".to_string());
+                                                    Some(this.language.s().st_color_filter_cleared.to_string());
                                             } else {
                                                 this.filter.color_filter = Some(rgb_val);
                                                 this.copy_text_to_clipboard(hex.clone(), &hex, cx);
@@ -317,7 +322,7 @@ impl MistDeckApp {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .child(field_label("評価"))
+                    .child(field_label(s.insp_rating))
                     .child(self.render_star_row(rec.rating, cx)),
             )
             // Editable metadata
@@ -326,7 +331,7 @@ impl MistDeckApp {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .child(field_label("タイトル"))
+                    .child(field_label(s.insp_title))
                     .child(self.title_input.clone()),
             )
             .child(
@@ -342,7 +347,7 @@ impl MistDeckApp {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .child(field_label("メモ"))
+                    .child(field_label(s.insp_note))
                     .child(self.note_input.clone()),
             )
             .child(
@@ -357,7 +362,7 @@ impl MistDeckApp {
                     .text_center()
                     .cursor_pointer()
                     .hover(|s| s.bg(rgb(theme::ACCENT_HOVER)))
-                    .child("メタデータを保存")
+                    .child(s.insp_save_meta)
                     .on_click(cx.listener(|this, _, _, cx| this.save_inspector_fields(cx))),
             )
             // Tags
@@ -372,7 +377,7 @@ impl MistDeckApp {
                             .flex_row()
                             .items_center()
                             .justify_between()
-                            .child(field_label("タグ"))
+                            .child(field_label(s.insp_tags))
                             .child(
                                 picker_toggle_btn("btn-insp-tag-picker", tag_picker_open)
                                     .relative()
@@ -502,7 +507,7 @@ impl MistDeckApp {
                             .flex_row()
                             .items_center()
                             .justify_between()
-                            .child(field_label("グループ"))
+                            .child(field_label(s.insp_groups))
                             .child(
                                 picker_toggle_btn("btn-insp-group-picker", group_picker_open)
                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -606,16 +611,16 @@ impl MistDeckApp {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .child(field_label("ファイル情報"))
-                    .child(info_row("解像度", format!("{} × {} px", rec.width, rec.height)))
-                    .child(info_row("サイズ", format_file_size(rec.file_size)))
-                    .child(info_row("形式", rec.ext.to_ascii_uppercase()))
+                    .child(field_label(s.insp_file_info))
+                    .child(info_row(s.insp_resolution, format!("{} × {} px", rec.width, rec.height)))
+                    .child(info_row(s.insp_size, format_file_size(rec.file_size)))
+                    .child(info_row(s.insp_format, rec.ext.to_ascii_uppercase()))
                     .when_some(rec.taken_at, |el, ts| {
-                        el.child(info_row("撮影日時", format_timestamp_full(ts)))
+                        el.child(info_row(s.insp_taken_at, format_timestamp_full(ts, lang)))
                     })
-                    .child(info_row("作成日時", format_timestamp_full(rec.created_at)))
-                    .child(info_row("更新日時", format_timestamp_full(rec.modified_at)))
-                    .child(info_row("取込日時", format_timestamp_full(rec.imported_at)))
+                    .child(info_row(s.insp_created_at, format_timestamp_full(rec.created_at, lang)))
+                    .child(info_row(s.insp_modified_at, format_timestamp_full(rec.modified_at, lang)))
+                    .child(info_row(s.insp_imported_at, format_timestamp_full(rec.imported_at, lang)))
                     .child(
                         div()
                             .mt_1()
@@ -642,7 +647,7 @@ impl MistDeckApp {
                         .flex()
                         .flex_col()
                         .gap_1()
-                        .child(field_label("撮影情報"))
+                        .child(field_label(s.insp_shooting_info))
                         .when(!chips.is_empty(), |el| {
                             el.child(
                                 div()
@@ -666,25 +671,25 @@ impl MistDeckApp {
                             )
                         })
                         .when(!rec.exif.camera_model.is_empty(), |el| {
-                            el.child(info_row("カメラ", rec.exif.camera_model.clone()))
+                            el.child(info_row(s.insp_camera, rec.exif.camera_model.clone()))
                         })
                         .when(!rec.exif.lens_model.is_empty(), |el| {
-                            el.child(info_row("レンズ", rec.exif.lens_model.clone()))
+                            el.child(info_row(s.insp_lens, rec.exif.lens_model.clone()))
                         })
                         .when(!rec.exif.f_number.is_empty(), |el| {
-                            el.child(info_row("F値", rec.exif.f_number.clone()))
+                            el.child(info_row(s.insp_f_number, rec.exif.f_number.clone()))
                         })
                         .when(!rec.exif.exposure_time.is_empty(), |el| {
-                            el.child(info_row("シャッター", rec.exif.exposure_time.clone()))
+                            el.child(info_row(s.insp_shutter, rec.exif.exposure_time.clone()))
                         })
                         .when(!rec.exif.iso.is_empty(), |el| {
                             el.child(info_row("ISO", rec.exif.iso.clone()))
                         })
                         .when(!rec.exif.focal_length.is_empty(), |el| {
-                            el.child(info_row("焦点距離", rec.exif.focal_length.clone()))
+                            el.child(info_row(s.insp_focal_length, rec.exif.focal_length.clone()))
                         })
                         .when(!rec.exif.exposure_bias.is_empty(), |el| {
-                            el.child(info_row("露出補正", rec.exif.exposure_bias.clone()))
+                            el.child(info_row(s.insp_exposure_bias, rec.exif.exposure_bias.clone()))
                         }),
                 )
             })
@@ -724,7 +729,7 @@ impl MistDeckApp {
                         .py_1p5()
                         .text_size(px(11.5))
                         .text_color(rgb(theme::TEXT_MUTED))
-                        .child("追加できるグループがありません"),
+                        .child(self.language.s().insp_no_available_groups),
                 )
             })
             .children(candidates.into_iter().map(|(f, depth)| {
@@ -881,7 +886,7 @@ impl MistDeckApp {
                         .text_size(px(10.5))
                         .text_color(rgb(theme::TEXT_MUTED))
                         .cursor_pointer()
-                        .child("解除")
+                        .child(self.language.s().clear)
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.set_selected_rating(0, cx);
                         })),

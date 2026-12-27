@@ -233,6 +233,8 @@ impl MistDeckApp {
     }
 
     pub fn render_filter_strip(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let lang = self.language;
+        let s = lang.s();
         let min_rating = self.filter.min_rating;
         let ext_filter = self.filter.ext_filter.clone();
         let color_filter = self.filter.color_filter;
@@ -243,9 +245,9 @@ impl MistDeckApp {
         let tag_btn_active =
             self.tag_picker_mode == Some(TagPickerMode::Filter) || !active_tags.is_empty();
         let tag_btn_label = if active_tags.is_empty() {
-            "タグ".to_string()
+            s.filter_tags.to_string()
         } else {
-            format!("タグ ({})", active_tags.len())
+            lang.fmt_tag_btn_count(active_tags.len())
         };
 
         div()
@@ -268,10 +270,10 @@ impl MistDeckApp {
                     .flex_row()
                     .items_center()
                     .gap_1()
-                    .child(div().text_color(rgb(theme::TEXT_MUTED)).mr_1().child("評価:"))
+                    .child(div().text_color(rgb(theme::TEXT_MUTED)).mr_1().child(s.filter_rating))
                     .children((0u8..=5u8).map(|r| {
                         let label = if r == 0 {
-                            "すべて".to_string()
+                            s.all.to_string()
                         } else if r == 5 {
                             "★5".to_string()
                         } else {
@@ -293,9 +295,9 @@ impl MistDeckApp {
                         .flex_row()
                         .items_center()
                         .gap_1()
-                        .child(div().text_color(rgb(theme::TEXT_MUTED)).mr_1().child("形式:"))
+                        .child(div().text_color(rgb(theme::TEXT_MUTED)).mr_1().child(s.filter_format))
                         .child(
-                            filter_chip("filter-ext-all", "すべて", ext_filter.is_none()).on_click(
+                            filter_chip("filter-ext-all", s.all, ext_filter.is_none()).on_click(
                                 cx.listener(|this, _, _, cx| {
                                     this.filter.ext_filter = None;
                                     this.reload_images(cx);
@@ -322,7 +324,7 @@ impl MistDeckApp {
                     .flex_row()
                     .items_center()
                     .gap_1()
-                    .child(div().text_color(rgb(theme::TEXT_MUTED)).mr_1().child("色:"))
+                    .child(div().text_color(rgb(theme::TEXT_MUTED)).mr_1().child(s.filter_color))
                     .children(
                         theme::PRESET_COLORS
                             .iter()
@@ -507,7 +509,7 @@ impl MistDeckApp {
                         .bg(rgb(theme::DANGER_BG))
                         .text_color(rgb(theme::DANGER))
                         .cursor_pointer()
-                        .child("フィルタ解除")
+                        .child(s.filter_reset)
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.filter.clear_refinements();
                             this.search_input.update(cx, |inp, cx| inp.set_text("", cx));

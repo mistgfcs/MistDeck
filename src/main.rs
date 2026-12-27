@@ -2,6 +2,7 @@
 
 mod auto_import;
 mod db;
+mod i18n;
 mod importer;
 mod model;
 mod ui;

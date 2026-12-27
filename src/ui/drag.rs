@@ -1,15 +1,21 @@
 use gpui::{Context, Pixels, Point, Window, div, prelude::*, px, rgb};
 
+use crate::i18n::Language;
+
 use super::theme;
+
+#[derive(Clone)]
 pub struct DragImages {
     pub ids: Vec<i64>,
+    pub lang: Language,
     pub position: Point<Pixels>,
 }
 
 impl DragImages {
-    pub fn new(ids: Vec<i64>) -> Self {
+    pub fn new(ids: Vec<i64>, lang: Language) -> Self {
         Self {
             ids,
+            lang,
             position: Point::default(),
         }
     }
@@ -35,7 +41,7 @@ impl Render for DragImages {
                     .text_color(rgb(0xFFFFFF))
                     .text_size(px(12.0))
                     .shadow_md()
-                    .child(format!("{count} 枚の画像を移動")),
+                    .child(self.lang.fmt_move_images(count)),
             )
     }
 }
@@ -44,14 +50,16 @@ impl Render for DragImages {
 pub struct DragFolder {
     pub id: i64,
     pub name: String,
+    pub lang: Language,
     pub position: Point<Pixels>,
 }
 
 impl DragFolder {
-    pub fn new(id: i64, name: String) -> Self {
+    pub fn new(id: i64, name: String, lang: Language) -> Self {
         Self {
             id,
             name,
+            lang,
             position: Point::default(),
         }
     }
@@ -78,7 +86,7 @@ impl Render for DragFolder {
                     .text_color(rgb(theme::TEXT_PRIMARY))
                     .text_size(px(12.0))
                     .shadow_md()
-                    .child(format!("グループ: {}", self.name)),
+                    .child(self.lang.fmt_drag_group(&self.name)),
             )
     }
 }

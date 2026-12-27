@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use gpui::{ClipboardItem, Context, Focusable, Pixels, Point, Resource, Window, px};
 
+use crate::i18n::Language;
 use crate::importer::raw_preview_path_for;
 use crate::model::{
     DisplaySettings, ImageRecord, SmartFilter, TagGroupFilter, hsv_to_rgb, is_raw_image_ext,
@@ -33,7 +34,7 @@ impl MistDeckApp {
             Ok(list) => self.images = list,
             Err(err) => {
                 log::error!("query_images failed: {err:#}");
-                self.status_message = Some(format!("読み込みエラー: {err}"));
+                self.status_message = Some(self.language.fmt_err("読み込みエラー", "Load error", &err));
             }
         }
         let valid_ids: HashSet<i64> = self.images.iter().map(|i| i.id).collect();
@@ -105,10 +106,35 @@ impl MistDeckApp {
             tile_size: self.tile_size,
             sidebar_width: self.sidebar_width,
             show_inspector: self.show_inspector,
+            language: self.language,
         };
         if let Err(err) = self.db.save_display_settings(&settings) {
             log::warn!("failed to save display settings: {err:#}");
         }
+    }
+
+    pub fn set_language(&mut self, lang: Language, cx: &mut Context<Self>) {
+        if self.language == lang {
+            return;
+        }
+        self.language = lang;
+        let s = lang.s();
+        self.search_input.update(cx, |inp, cx| inp.set_placeholder(s.ph_search, cx));
+        self.folder_filter_input.update(cx, |inp, cx| inp.set_placeholder(s.ph_filter_groups, cx));
+        self.tag_filter_input.update(cx, |inp, cx| inp.set_placeholder(s.ph_filter_tags, cx));
+        self.new_folder_input.update(cx, |inp, cx| inp.set_placeholder(s.ph_new_group, cx));
+        self.add_tag_input.update(cx, |inp, cx| inp.set_placeholder(s.ph_add_tag, cx));
+        self.import_new_group_input.update(cx, |inp, cx| inp.set_placeholder(s.ph_import_new_group, cx));
+        self.import_tag_input.update(cx, |inp, cx| inp.set_placeholder(s.ph_import_tag, cx));
+        self.new_tag_group_input.update(cx, |inp, cx| inp.set_placeholder(s.ph_new_tag_group, cx));
+        self.rename_group_input.update(cx, |inp, cx| inp.set_placeholder(s.ph_rename_group, cx));
+        self.folder_manager_search_input.update(cx, |inp, cx| inp.set_placeholder(s.ph_filter_folders, cx));
+        self.camera_group_search_input.update(cx, |inp, cx| inp.set_placeholder(s.ph_filter_groups, cx));
+        self.title_input.update(cx, |inp, cx| inp.set_placeholder(s.ph_title, cx));
+        self.note_input.update(cx, |inp, cx| inp.set_placeholder(s.ph_note, cx));
+        self.status_message = None;
+        self.persist_display_settings();
+        cx.notify();
     }
 
     pub fn select_all_images(&mut self, cx: &mut Context<Self>) {
@@ -206,16 +232,20 @@ impl MistDeckApp {
             Ok(_) => {
                 self.creating_folder_parent = None;
                 self.new_folder_input.update(cx, |inp, cx| inp.set_text("", cx));
-                self.status_message = Some(format!("グループ「{trimmed}」を作成しました"));
+                self.status_message = Some(self.language.fmt_created_group(trimmed));
                 self.reload_all(cx);
             }
-            Err(err) => self.set_status(format!("グループ作成エラー: {err}"), cx),
+            Err(err) => {
+                let msg = self.language.fmt_err("グループ作成エラー", "Failed to create group", &err);
+                self.set_status(msg, cx);
+            }
         }
     }
 
     pub fn delete_folder(&mut self, folder_id: i64, cx: &mut Context<Self>) {
         if let Err(err) = self.db.delete_folder(folder_id) {
-            self.set_status(format!("グループ削除エラー: {err}"), cx);
+            let msg = self.language.fmt_err("グループ削除エラー", "Failed to delete group", &err);
+            self.set_status(msg, cx);
             return;
         }
         if self.filter.smart == SmartFilter::Folder(folder_id) {
@@ -224,7 +254,7 @@ impl MistDeckApp {
             self.last_clicked_id = None;
             self.pending_card_click = None;
         }
-        self.status_message = Some("グループを削除しました（元ファイルは維持されます）".to_string());
+        self.status_message = Some(self.language.s().st_group_deleted.to_string());
         self.reload_all(cx);
     }
 
@@ -255,13 +285,14 @@ impl MistDeckApp {
             .iter()
             .find(|t| t.id == tag_id)
             .map(|t| t.name.clone())
-            .unwrap_or_else(|| "タグ".to_string());
+            .unwrap_or_else(|| self.language.s().tag_fallback.to_string());
         if let Err(err) = self.db.delete_tag(tag_id) {
-            self.set_status(format!("タグ削除エラー: {err}"), cx);
+            let msg = self.language.fmt_err("タグ削除エラー", "Failed to delete tag", &err);
+            self.set_status(msg, cx);
             return;
         }
         self.filter.tag_ids.retain(|&id| id != tag_id);
-        self.status_message = Some(format!("タグ「{name}」を削除しました"));
+        self.status_message = Some(self.language.fmt_deleted_tag(&name));
         self.reload_all(cx);
     }
 
@@ -284,28 +315,33 @@ impl MistDeckApp {
                 self.new_tag_group_input
                     .update(cx, |inp, cx| inp.set_text("", cx));
                 self.selected_tag_group_filter = TagGroupFilter::Group(gid);
-                self.status_message = Some(format!("タググループ「{trimmed}」を作成しました"));
+                self.status_message = Some(self.language.fmt_created_tag_group(trimmed));
                 self.reload_all(cx);
             }
-            Err(err) => self.set_status(format!("タググループ作成エラー: {err}"), cx),
+            Err(err) => {
+                let msg = self.language.fmt_err("タググループ作成エラー", "Failed to create tag group", &err);
+                self.set_status(msg, cx);
+            }
         }
     }
 
     pub fn delete_tag_group(&mut self, group_id: i64, cx: &mut Context<Self>) {
         if let Err(err) = self.db.delete_tag_group(group_id) {
-            self.set_status(format!("タググループ削除エラー: {err}"), cx);
+            let msg = self.language.fmt_err("タググループ削除エラー", "Failed to delete tag group", &err);
+            self.set_status(msg, cx);
             return;
         }
         if self.selected_tag_group_filter == TagGroupFilter::Group(group_id) {
             self.selected_tag_group_filter = TagGroupFilter::All;
         }
-        self.status_message = Some("タググループを削除しました".to_string());
+        self.status_message = Some(self.language.s().st_tag_group_deleted.to_string());
         self.reload_all(cx);
     }
 
     pub fn set_tag_group(&mut self, tag_id: i64, group_id: Option<i64>, cx: &mut Context<Self>) {
         if let Err(err) = self.db.set_tag_group(tag_id, group_id) {
-            self.set_status(format!("タググループ変更エラー: {err}"), cx);
+            let msg = self.language.fmt_err("タググループ変更エラー", "Failed to update tag group", &err);
+            self.set_status(msg, cx);
             return;
         }
         self.assigning_tag_group_id = None;
@@ -345,10 +381,13 @@ impl MistDeckApp {
         match self.db.rename_folder(gid, &new_name) {
             Ok(()) => {
                 self.renaming_group_id = None;
-                self.status_message = Some(format!("グループ名を「{new_name}」に変更しました"));
+                self.status_message = Some(self.language.fmt_renamed_group(&new_name));
                 self.reload_all(cx);
             }
-            Err(err) => self.set_status(format!("名前変更エラー: {err}"), cx),
+            Err(err) => {
+                let msg = self.language.fmt_err("名前変更エラー", "Failed to rename group", &err);
+                self.set_status(msg, cx);
+            }
         }
     }
 
@@ -374,24 +413,28 @@ impl MistDeckApp {
                         self.selected_disk_folders.clear();
                         self.selected_ids.clear();
                         self.synced_inspector_id = None;
-                        self.status_message = Some(format!(
-                            "{} フォルダ（{count} 件）をDBから削除しました",
-                            paths.len()
-                        ));
+                        self.status_message = Some(
+                            self.language.fmt_deleted_disk_folders(paths.len(), count),
+                        );
                         self.reload_all(cx);
                     }
-                    Err(err) => self.set_status(format!("一括削除エラー: {err}"), cx),
+                    Err(err) => {
+                        let msg = self.language.fmt_err("一括削除エラー", "Batch removal error", &err);
+                        self.set_status(msg, cx);
+                    }
                 }
             }
             ManageDeleteKind::MissingImages(_) => match self.db.remove_missing_images() {
                 Ok(count) => {
                     self.selected_ids.clear();
                     self.synced_inspector_id = None;
-                    self.status_message =
-                        Some(format!("リンク切れ {count} 件を削除しました"));
+                    self.status_message = Some(self.language.fmt_deleted_missing(count));
                     self.reload_all(cx);
                 }
-                Err(err) => self.set_status(format!("リンク切れ削除エラー: {err}"), cx),
+                Err(err) => {
+                    let msg = self.language.fmt_err("リンク切れ削除エラー", "Failed to remove missing items", &err);
+                    self.set_status(msg, cx);
+                }
             },
             ManageDeleteKind::Groups(ids) => match self.db.delete_folders_batch(&ids) {
                 Ok(()) => {
@@ -402,11 +445,13 @@ impl MistDeckApp {
                         self.selected_ids.clear();
                     }
                     self.selected_manage_group_ids.clear();
-                    self.status_message =
-                        Some(format!("{} 個のグループを削除しました", ids.len()));
+                    self.status_message = Some(self.language.fmt_deleted_groups_batch(ids.len()));
                     self.reload_all(cx);
                 }
-                Err(err) => self.set_status(format!("グループ一括削除エラー: {err}"), cx),
+                Err(err) => {
+                    let msg = self.language.fmt_err("グループ一括削除エラー", "Failed to delete groups", &err);
+                    self.set_status(msg, cx);
+                }
             },
         }
     }
@@ -444,19 +489,23 @@ impl MistDeckApp {
                 if let Some(pid) = new_parent_id {
                     self.collapsed_groups.remove(&pid);
                 }
+                let s = self.language.s();
                 let target_label = match new_parent_id {
                     Some(pid) => self
                         .folders
                         .iter()
                         .find(|f| f.id == pid)
-                        .map_or("グループ", |f| f.name.as_str())
+                        .map_or(s.group_fallback, |f| f.name.as_str())
                         .to_string(),
-                    None => "トップ階層".to_string(),
+                    None => s.root_level.to_string(),
                 };
-                self.status_message = Some(format!("グループを「{target_label}」へ移動しました"));
+                self.status_message = Some(self.language.fmt_moved_group(&target_label));
                 self.reload_all(cx);
             }
-            Err(err) => self.set_status(format!("グループ移動エラー: {err}"), cx),
+            Err(err) => {
+                let msg = self.language.fmt_err("グループ移動エラー", "Failed to move group", &err);
+                self.set_status(msg, cx);
+            }
         }
     }
 
@@ -476,14 +525,14 @@ impl MistDeckApp {
                     .iter()
                     .find(|f| f.id == folder_id)
                     .map(|f| f.name.as_str())
-                    .unwrap_or("グループ");
-                self.status_message = Some(format!(
-                    "{} 件を「{folder_name}」に追加しました",
-                    image_ids.len()
-                ));
+                    .unwrap_or(self.language.s().group_fallback);
+                self.status_message = Some(self.language.fmt_assigned_images(image_ids.len(), folder_name));
                 self.reload_all(cx);
             }
-            Err(err) => self.set_status(format!("グループ追加エラー: {err}"), cx),
+            Err(err) => {
+                let msg = self.language.fmt_err("グループ追加エラー", "Failed to add to group", &err);
+                self.set_status(msg, cx);
+            }
         }
     }
 
@@ -494,7 +543,8 @@ impl MistDeckApp {
         cx: &mut Context<Self>,
     ) {
         if let Err(err) = self.db.remove_image_from_folder(image_id, folder_id) {
-            self.set_status(format!("グループ解除エラー: {err}"), cx);
+            let msg = self.language.fmt_err("グループ解除エラー", "Failed to remove from group", &err);
+            self.set_status(msg, cx);
             return;
         }
         self.reload_all(cx);
@@ -510,16 +560,17 @@ impl MistDeckApp {
             .iter()
             .find(|f| f.id == folder_id)
             .map(|f| f.name.clone())
-            .unwrap_or_else(|| "グループ".to_string());
+            .unwrap_or_else(|| self.language.s().group_fallback.to_string());
         match self.db.remove_images_from_folder_tree(&ids, folder_id) {
             Ok(()) => {
-                self.status_message = Some(format!(
-                    "{} 件を「{folder_name}」から削除しました",
-                    ids.len()
-                ));
+                self.status_message =
+                    Some(self.language.fmt_removed_images_from_folder(ids.len(), &folder_name));
                 self.reload_all(cx);
             }
-            Err(err) => self.set_status(format!("グループ解除エラー: {err}"), cx),
+            Err(err) => {
+                let msg = self.language.fmt_err("グループ解除エラー", "Failed to remove from group", &err);
+                self.set_status(msg, cx);
+            }
         }
     }
 
@@ -530,10 +581,13 @@ impl MistDeckApp {
         let ids = self.selected_ids.clone();
         match self.db.add_tag_to_images(&ids, tag_name) {
             Ok(_) => {
-                self.status_message = Some(format!("タグ「{tag_name}」を追加しました"));
+                self.status_message = Some(self.language.fmt_added_tag(tag_name));
                 self.reload_all(cx);
             }
-            Err(err) => self.set_status(format!("タグ追加エラー: {err}"), cx),
+            Err(err) => {
+                let msg = self.language.fmt_err("タグ追加エラー", "Failed to add tag", &err);
+                self.set_status(msg, cx);
+            }
         }
     }
 
@@ -544,7 +598,8 @@ impl MistDeckApp {
         cx: &mut Context<Self>,
     ) {
         if let Err(err) = self.db.remove_tag_from_image(image_id, tag_id) {
-            self.set_status(format!("タグ削除エラー: {err}"), cx);
+            let msg = self.language.fmt_err("タグ削除エラー", "Failed to remove tag", &err);
+            self.set_status(msg, cx);
             return;
         }
         self.reload_all(cx);
@@ -556,7 +611,8 @@ impl MistDeckApp {
         }
         let ids = self.selected_ids.clone();
         if let Err(err) = self.db.set_rating(&ids, rating) {
-            self.set_status(format!("評価更新エラー: {err}"), cx);
+            let msg = self.language.fmt_err("評価更新エラー", "Failed to update rating", &err);
+            self.set_status(msg, cx);
             return;
         }
         self.stats = self.db.get_library_stats().unwrap_or_default();
@@ -573,7 +629,7 @@ impl MistDeckApp {
         let _ = self.db.update_title(id, &title);
         let _ = self.db.update_source_url(id, &url);
         let _ = self.db.update_annotation(id, &note);
-        self.status_message = Some("メタデータを保存しました".to_string());
+        self.status_message = Some(self.language.s().st_meta_saved.to_string());
         self.reload_images(cx);
     }
 
@@ -663,10 +719,13 @@ impl MistDeckApp {
                 self.selected_ids.clear();
                 self.synced_inspector_id = None;
                 self.card_context_menu = None;
-                self.status_message = Some(format!("{} 件を削除しました", ids.len()));
+                self.status_message = Some(self.language.fmt_deleted_images(ids.len()));
                 self.reload_all(cx);
             }
-            Err(err) => self.set_status(format!("削除エラー: {err}"), cx),
+            Err(err) => {
+                let msg = self.language.fmt_err("削除エラー", "Delete error", &err);
+                self.set_status(msg, cx);
+            }
         }
     }
 
@@ -715,7 +774,8 @@ impl MistDeckApp {
 
     pub fn copy_text_to_clipboard(&mut self, text: String, label: &str, cx: &mut Context<Self>) {
         cx.write_to_clipboard(ClipboardItem::new_string(text));
-        self.set_status(format!("{label}をコピーしました"), cx);
+        let msg = self.language.fmt_copied(label);
+        self.set_status(msg, cx);
     }
 
     pub fn toggle_date_collapse(&mut self, key: &str, cx: &mut Context<Self>) {

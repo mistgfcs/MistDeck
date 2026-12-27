@@ -43,10 +43,11 @@ impl MistDeckApp {
                 }
             }
         };
+        let s = self.language.s();
         let header_label = match mode {
-            TagPickerMode::Filter => "タグ",
-            TagPickerMode::Inspector if selected_count > 1 => "一括タグ追加",
-            TagPickerMode::Inspector => "タグを追加",
+            TagPickerMode::Filter => s.filter_tags,
+            TagPickerMode::Inspector if selected_count > 1 => s.tp_batch_add_tag,
+            TagPickerMode::Inspector => s.tp_add_tag,
         };
         let show_clear_btn = mode == TagPickerMode::Filter && !self.filter.tag_ids.is_empty();
         let group_filter = self.selected_tag_group_filter;
@@ -152,7 +153,7 @@ impl MistDeckApp {
                                     .flex_row()
                                     .items_center()
                                     .justify_between()
-                                    .child(popup_section_label("タググループ"))
+                                    .child(popup_section_label(s.tp_tag_groups))
                                     .child(
                                         div()
                                             .flex()
@@ -246,7 +247,7 @@ impl MistDeckApp {
                                     .child(
                                         tg_nav_row(
                                             "tg-opt-all",
-                                            "すべて表示",
+                                            s.tp_show_all,
                                             self.tags.len(),
                                             group_filter == TagGroupFilter::All,
                                         )
@@ -258,7 +259,7 @@ impl MistDeckApp {
                                     .child(
                                         tg_nav_row(
                                             "tg-opt-ungrouped",
-                                            "未分類",
+                                            s.uncategorized,
                                             ungrouped_count,
                                             group_filter == TagGroupFilter::Ungrouped,
                                         )
@@ -372,7 +373,7 @@ impl MistDeckApp {
                                                 .text_color(rgb(theme::ACCENT))
                                                 .cursor_pointer()
                                                 .hover(|s| s.bg(rgb(theme::BG_CHIP_HOVER)))
-                                                .child("選択解除")
+                                                .child(s.tp_clear_selection)
                                                 .on_click(cx.listener(|this, _, _, cx| {
                                                     this.filter.tag_ids.clear();
                                                     this.reload_images(cx);
@@ -423,9 +424,9 @@ impl MistDeckApp {
                                                 .text_size(px(11.5))
                                                 .text_color(rgb(theme::TEXT_MUTED))
                                                 .child(if has_tag_q {
-                                                    "一致するタグなし"
+                                                    s.tp_no_matching_tags
                                                 } else {
-                                                    "タグなし"
+                                                    s.tp_no_tags
                                                 }),
                                         )
                                     })
@@ -436,7 +437,7 @@ impl MistDeckApp {
                                         let cur_gid = tag.group_id;
                                         let cur_group_label = cur_gid
                                             .and_then(|gid| tg_name_map.get(&gid).cloned())
-                                            .unwrap_or_else(|| "分類".to_string());
+                                            .unwrap_or_else(|| s.tp_assign_group.to_string());
                                         let is_assigning = assigning_tid == Some(tid);
                                         let groups_for_assign = tag_groups.clone();
                                         let drag_name = tag.name.clone();
@@ -662,7 +663,7 @@ impl MistDeckApp {
                                                         .child(
                                                             assign_chip(
                                                                 ("tg-asg-none", tid as usize),
-                                                                "未分類",
+                                                                s.uncategorized,
                                                                 cur_gid.is_none(),
                                                             )
                                                             .on_click(cx.listener(
