@@ -909,7 +909,12 @@ impl MistDeckApp {
     }
 
     pub(super) fn on_close_overlay(&mut self, _: &CloseOverlay, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.manage_delete_confirm.is_some() {
+        if self.update_dialog_open {
+            if !self.is_update_busy() {
+                self.update_dialog_open = false;
+                cx.notify();
+            }
+        } else if self.manage_delete_confirm.is_some() {
             self.manage_delete_confirm = None;
             cx.notify();
         } else if self.renaming_group_id.is_some() {

@@ -19,6 +19,7 @@ impl MistDeckApp {
         let lightbox_open = self.lightbox_image_id.is_some();
         let menu_open = self.menu_open;
         let display_menu_open = self.display_menu_open;
+        let has_update = self.update_available.is_some();
 
         div()
             .flex()
@@ -35,6 +36,7 @@ impl MistDeckApp {
                 // Left: App icon menu button
                 div()
                     .id("btn-app-menu")
+                    .relative()
                     .w(px(28.0))
                     .h(px(28.0))
                     .flex()
@@ -67,6 +69,17 @@ impl MistDeckApp {
                             .rounded(px(4.5))
                             .object_fit(ObjectFit::Cover),
                     )
+                    .when(has_update, |el| {
+                        el.child(
+                            div()
+                                .absolute()
+                                .top(px(3.0))
+                                .right(px(3.0))
+                                .size(px(6.0))
+                                .rounded_full()
+                                .bg(rgb(theme::ACCENT)),
+                        )
+                    })
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.menu_open = !this.menu_open;

@@ -797,6 +797,39 @@ impl MistDeckApp {
                         ),
                     )
                     .child(div().h(px(1.0)).my_1().bg(rgb(theme::BORDER)))
+                    .child(if let Some(info) = self.update_available.clone() {
+                        div()
+                            .id("menu-check-update")
+                            .w_full()
+                            .px_3()
+                            .py_1p5()
+                            .rounded_sm()
+                            .text_size(px(12.5))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme::ACCENT))
+                            .cursor_pointer()
+                            .hover(|s| s.bg(rgb(theme::BG_SELECTED)))
+                            .child(self.language.fmt_menu_update_available(&info.tag))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.menu_open = false;
+                                this.update_dialog_open = true;
+                                cx.notify();
+                            }))
+                            .into_any_element()
+                    } else {
+                        let label = if self.update_checking {
+                            s.upd_checking
+                        } else {
+                            s.menu_check_updates
+                        };
+                        menu_item("menu-check-update", label)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.menu_open = false;
+                                this.check_for_updates(false, cx);
+                            }))
+                            .into_any_element()
+                    })
+                    .child(div().h(px(1.0)).my_1().bg(rgb(theme::BORDER)))
                     .child(
                         div()
                             .id("menu-quit-app")

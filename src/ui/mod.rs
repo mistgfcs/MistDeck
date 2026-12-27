@@ -15,6 +15,7 @@ mod tag_picker;
 pub mod text_input;
 mod theme;
 mod toolbar;
+mod update_ui;
 mod widgets;
 
 pub use drag::{DragFolder, DragImages, DragTag};
@@ -204,6 +205,10 @@ pub struct MistDeckApp {
     pub watch_folders: Vec<WatchFolder>,
     pub camera_sync: CameraSyncSettings,
     pub auto_import_wake_tx: Option<mpsc::Sender<()>>,
+    pub update_available: Option<crate::updater::UpdateInfo>,
+    pub update_checking: bool,
+    pub update_dialog_open: bool,
+    pub update_progress: Option<crate::updater::UpdateApplyProgress>,
     pub picker_hue: f32,
     pub picker_sat: f32,
     pub picker_val: f32,
@@ -589,6 +594,10 @@ impl MistDeckApp {
             watch_folders: Vec::new(),
             camera_sync,
             auto_import_wake_tx: None,
+            update_available: None,
+            update_checking: false,
+            update_dialog_open: false,
+            update_progress: None,
             picker_hue: 210.0,
             picker_sat: 0.75,
             picker_val: 0.90,
@@ -640,6 +649,9 @@ impl MistDeckApp {
         app.start_raw_dims_backfill_if_needed(cx);
         app.start_link_verify_on_startup(cx);
         app.start_auto_import_monitor(cx);
+        if !crate::updater::auto_update_disabled_by_env() {
+            app.check_for_updates(true, cx);
+        }
         app
     }
 
@@ -941,6 +953,10 @@ impl Render for MistDeckApp {
 
         if let Some(kind) = self.manage_delete_confirm.clone() {
             root = root.child(self.render_manage_delete_confirm_dialog(&kind, cx));
+        }
+
+        if self.update_dialog_open {
+            root = root.child(self.render_update_dialog(cx));
         }
 
         if let Some(ids) = self.confirm_delete_ids.clone() {

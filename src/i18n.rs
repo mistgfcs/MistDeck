@@ -436,6 +436,59 @@ impl Language {
             Language::En => format!("{en_prefix}: {err}"),
         }
     }
+
+    pub fn fmt_menu_update_available(self, tag: &str) -> String {
+        match self {
+            Language::Ja => format!("アップデートあり ({tag})..."),
+            Language::En => format!("Update Available ({tag})..."),
+        }
+    }
+
+    pub fn fmt_upd_up_to_date(self, ver: &str) -> String {
+        match self {
+            Language::Ja => format!("最新バージョンです (v{ver})"),
+            Language::En => format!("Up to date (v{ver})"),
+        }
+    }
+
+    pub fn fmt_upd_available_status(self, tag: &str) -> String {
+        match self {
+            Language::Ja => format!("新しいバージョン {tag} が利用可能です"),
+            Language::En => format!("New version {tag} is available"),
+        }
+    }
+
+    pub fn fmt_upd_downloading(self, downloaded: u64, total: Option<u64>) -> String {
+        let dl_mb = downloaded as f64 / (1024.0 * 1024.0);
+        match (self, total) {
+            (Language::Ja, Some(t)) if t > 0 => {
+                let tot_mb = t as f64 / (1024.0 * 1024.0);
+                let pct = ((downloaded as f64 / t as f64) * 100.0).clamp(0.0, 100.0);
+                format!("ダウンロード中... {dl_mb:.1} / {tot_mb:.1} MB ({pct:.0}%)")
+            }
+            (Language::En, Some(t)) if t > 0 => {
+                let tot_mb = t as f64 / (1024.0 * 1024.0);
+                let pct = ((downloaded as f64 / t as f64) * 100.0).clamp(0.0, 100.0);
+                format!("Downloading... {dl_mb:.1} / {tot_mb:.1} MB ({pct:.0}%)")
+            }
+            (Language::Ja, _) => format!("ダウンロード中... {dl_mb:.1} MB"),
+            (Language::En, _) => format!("Downloading... {dl_mb:.1} MB"),
+        }
+    }
+
+    pub fn fmt_upd_check_failed(self, err: &str) -> String {
+        match self {
+            Language::Ja => format!("アップデート確認に失敗しました: {err}"),
+            Language::En => format!("Update check failed: {err}"),
+        }
+    }
+
+    pub fn fmt_upd_apply_failed(self, err: &str) -> String {
+        match self {
+            Language::Ja => format!("アップデートに失敗しました: {err}"),
+            Language::En => format!("Update failed: {err}"),
+        }
+    }
 }
 
 pub struct Strings {
@@ -624,6 +677,25 @@ pub struct Strings {
     pub dlg_image_files_filter: &'static str,
     pub dlg_pick_watch_folder: &'static str,
     pub dlg_pick_camera_dest: &'static str,
+
+    // Updates
+    pub menu_check_updates: &'static str,
+    pub upd_title: &'static str,
+    pub upd_current_version: &'static str,
+    pub upd_new_version: &'static str,
+    pub upd_release_notes: &'static str,
+    pub upd_no_notes: &'static str,
+    pub upd_now: &'static str,
+    pub upd_open_release: &'static str,
+    pub upd_later: &'static str,
+    pub upd_checking: &'static str,
+    pub upd_verifying: &'static str,
+    pub upd_applying: &'static str,
+    pub upd_installer_launched: &'static str,
+    pub upd_restarting: &'static str,
+    pub upd_no_asset: &'static str,
+    pub upd_msix_hint: &'static str,
+    pub upd_portable_hint: &'static str,
 }
 
 const STRINGS_JA: Strings = Strings {
@@ -800,6 +872,24 @@ const STRINGS_JA: Strings = Strings {
     dlg_image_files_filter: "画像ファイル (標準・RAW)",
     dlg_pick_watch_folder: "自動取り込みする監視フォルダを選択",
     dlg_pick_camera_dest: "カメラ画像のPC移動先フォルダを選択",
+
+    menu_check_updates: "アップデートを確認...",
+    upd_title: "アップデート",
+    upd_current_version: "現在のバージョン",
+    upd_new_version: "新しいバージョン",
+    upd_release_notes: "リリースノート",
+    upd_no_notes: "リリースノートはありません。",
+    upd_now: "今すぐ更新",
+    upd_open_release: "リリースページを開く",
+    upd_later: "後で",
+    upd_checking: "アップデートを確認中...",
+    upd_verifying: "チェックサムを検証中...",
+    upd_applying: "アップデートを適用中...",
+    upd_installer_launched: "インストーラーを起動しました。画面の案内に従って更新を完了してください。",
+    upd_restarting: "更新が完了しました。再起動しています...",
+    upd_no_asset: "この環境向けの更新パッケージが見つかりません。リリースページから手動でダウンロードしてください。",
+    upd_msix_hint: "ダウンロード後に SHA-256 を検証し、Windows アプリ インストーラーを起動します。",
+    upd_portable_hint: "ダウンロード後に SHA-256 を検証し、実行ファイルを入れ替えて自動で再起動します。",
 };
 
 const STRINGS_EN: Strings = Strings {
@@ -976,6 +1066,24 @@ const STRINGS_EN: Strings = Strings {
     dlg_image_files_filter: "Image files (Standard & RAW)",
     dlg_pick_watch_folder: "Select folder to watch for auto-import",
     dlg_pick_camera_dest: "Select PC destination folder for camera imports",
+
+    menu_check_updates: "Check for Updates...",
+    upd_title: "Update Available",
+    upd_current_version: "Current Version",
+    upd_new_version: "New Version",
+    upd_release_notes: "Release Notes",
+    upd_no_notes: "No release notes provided.",
+    upd_now: "Update Now",
+    upd_open_release: "Open Release Page",
+    upd_later: "Later",
+    upd_checking: "Checking for updates...",
+    upd_verifying: "Verifying checksum...",
+    upd_applying: "Applying update...",
+    upd_installer_launched: "Installer launched. Follow the on-screen instructions to complete the update.",
+    upd_restarting: "Update complete. Restarting...",
+    upd_no_asset: "No compatible package found for this platform. Please download manually from the release page.",
+    upd_msix_hint: "Downloads and verifies SHA-256, then launches Windows App Installer.",
+    upd_portable_hint: "Downloads and verifies SHA-256, replaces the executable, and restarts automatically.",
 };
 
 #[cfg(test)]

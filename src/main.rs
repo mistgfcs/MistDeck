@@ -6,6 +6,7 @@ mod i18n;
 mod importer;
 mod model;
 mod ui;
+mod updater;
 
 use gpui::{App, Focusable, QuitMode, TitlebarOptions, WindowBounds, WindowOptions, prelude::*};
 use gpui_platform::application;
@@ -15,6 +16,7 @@ use ui::{MistDeckApp, default_window_bounds, register_app_key_bindings, text_inp
 
 fn main() {
     env_logger::init();
+    updater::cleanup_old_binary_on_startup();
 
     let paths = AppPaths::resolve().expect("failed to resolve Mist Deck data directories");
     let db = Database::open(&paths.db_path).expect("failed to open Mist Deck SQLite database");
