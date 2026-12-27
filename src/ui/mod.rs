@@ -11,6 +11,7 @@ mod inspector;
 mod licenses_ui;
 mod lightbox;
 mod menus;
+mod scrollbar;
 mod sidebar;
 mod tag_picker;
 pub mod text_input;
@@ -29,8 +30,8 @@ use std::sync::mpsc;
 
 use gpui::{
     App, Bounds, Context, CursorStyle, Entity, ExternalPaths, FocusHandle, Focusable, KeyBinding,
-    ListAlignment, ListState, MouseButton, MouseMoveEvent, Pixels, Point, Subscription, Window,
-    actions, div, prelude::*, px, rgb, size,
+    ListAlignment, ListState, MouseButton, MouseMoveEvent, Pixels, Point, ScrollHandle,
+    Subscription, Window, actions, div, prelude::*, px, rgb, size,
 };
 
 use crate::auto_import::default_camera_dest_dir;
@@ -43,6 +44,7 @@ use crate::model::{
     WatchFolder, parse_hex_rgb, rgb_to_hsv,
 };
 use image_cache::LruImageCache;
+use scrollbar::ScrollbarDrag;
 use text_input::{TextInput, TextInputEvent};
 
 actions!(
@@ -173,6 +175,10 @@ pub struct MistDeckApp {
     pub lightbox_drag_last_pos: Option<Point<Pixels>>,
 
     pub list_state: ListState,
+    pub group_scroll_handle: ScrollHandle,
+    pub gallery_scrollbar_bounds: Rc<Cell<Bounds<Pixels>>>,
+    pub group_scrollbar_bounds: Rc<Cell<Bounds<Pixels>>>,
+    pub scrollbar_drag: Option<ScrollbarDrag>,
     pub gallery_rows: Vec<GalleryRow>,
     pub last_layout_key: Option<LayoutKey>,
 
@@ -589,6 +595,10 @@ impl MistDeckApp {
             lightbox_dragging: false,
             lightbox_drag_last_pos: None,
             list_state: ListState::new(0, ListAlignment::Top, px(400.0)),
+            group_scroll_handle: ScrollHandle::new(),
+            gallery_scrollbar_bounds: Rc::new(Cell::new(Bounds::default())),
+            group_scrollbar_bounds: Rc::new(Cell::new(Bounds::default())),
+            scrollbar_drag: None,
             gallery_rows: Vec::new(),
             last_layout_key: None,
             import_status: None,
@@ -783,6 +793,8 @@ impl Render for MistDeckApp {
                     this.update_picker_sv_from_pos(event.position, cx);
                 } else if this.dragging_picker_hue {
                     this.update_picker_hue_from_x(event.position.x, cx);
+                } else if let Some(drag) = this.scrollbar_drag {
+                    this.update_scrollbar_drag(drag, event.position.y, cx);
                 } else if !cx.has_active_drag()
                     && this.marquee_drag.is_some()
                 {
@@ -808,11 +820,13 @@ impl Render for MistDeckApp {
                     || this.dragging_tile_slider
                     || this.dragging_picker_sv
                     || this.dragging_picker_hue
+                    || this.scrollbar_drag.is_some()
                 {
                     this.resizing_sidebar = false;
                     this.dragging_tile_slider = false;
                     this.dragging_picker_sv = false;
                     this.dragging_picker_hue = false;
+                    this.scrollbar_drag = None;
                     if save_display {
                         this.persist_display_settings();
                     }
@@ -838,11 +852,13 @@ impl Render for MistDeckApp {
                     || this.dragging_tile_slider
                     || this.dragging_picker_sv
                     || this.dragging_picker_hue
+                    || this.scrollbar_drag.is_some()
                 {
                     this.resizing_sidebar = false;
                     this.dragging_tile_slider = false;
                     this.dragging_picker_sv = false;
                     this.dragging_picker_hue = false;
+                    this.scrollbar_drag = None;
                     if save_display {
                         this.persist_display_settings();
                     }

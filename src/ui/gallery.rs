@@ -9,9 +9,10 @@ use crate::model::{ViewMode, group_images_by_date};
 
 use super::{DragImages, GalleryRow, LayoutKey, MistDeckApp, theme};
 
-const GALLERY_PADDING: f32 = 16.0;
-const CARD_GAP: f32 = 12.0;
-const CARD_META_HEIGHT: f32 = 46.0;
+pub(super) const GALLERY_PADDING: f32 = 16.0;
+pub(super) const CARD_GAP: f32 = 12.0;
+pub(super) const CARD_META_HEIGHT: f32 = 46.0;
+pub(super) const DATE_HEADER_HEIGHT: f32 = 42.0;
 
 impl MistDeckApp {
     fn compute_columns(&self) -> usize {
@@ -261,7 +262,7 @@ impl MistDeckApp {
                                 div()
                                     .id(("date-header", row_ix))
                                     .w_full()
-                                    .h(px(42.0))
+                                    .h(px(DATE_HEADER_HEIGHT))
                                     .px(px(GALLERY_PADDING))
                                     .pt_3()
                                     .flex()
@@ -599,7 +600,8 @@ impl MistDeckApp {
                                 .border_1()
                                 .border_color(rgb(theme::ACCENT)),
                         )
-                    }),
+                    })
+                    .child(self.render_gallery_scrollbar(cx)),
             )
             .into_any_element()
     }

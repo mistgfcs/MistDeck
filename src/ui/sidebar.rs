@@ -308,7 +308,7 @@ impl MistDeckApp {
             .w(px(self.sidebar_width))
             .flex_shrink_0()
             .h_full()
-            .overflow_y_scroll()
+            .overflow_hidden()
             .bg(rgb(theme::BG_SIDEBAR))
             .p_2()
             .flex()
@@ -376,6 +376,8 @@ impl MistDeckApp {
             // Virtual folders (supports D&D for images and folder nesting)
             .child(
                 div()
+                    .flex_1()
+                    .min_h_0()
                     .flex()
                     .flex_col()
                     .gap_1()
@@ -525,9 +527,21 @@ impl MistDeckApp {
                     })
                     .child(
                         div()
-                            .flex()
-                            .flex_col()
-                            .children(group_elements),
+                            .relative()
+                            .flex_1()
+                            .min_h_0()
+                            .child(
+                                div()
+                                    .id("group-list-scroll")
+                                    .size_full()
+                                    .overflow_y_scroll()
+                                    .track_scroll(&self.group_scroll_handle)
+                                    .pr_3()
+                                    .flex()
+                                    .flex_col()
+                                    .children(group_elements),
+                            )
+                            .child(self.render_group_scrollbar(cx)),
                     ),
             )
     }
