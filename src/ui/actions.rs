@@ -32,6 +32,10 @@ impl MistDeckApp {
             self.disk_folders = self.db.list_disk_folders().unwrap_or_default();
         }
         self.extensions = self.db.list_extensions().unwrap_or_default();
+        self.available_years = self
+            .db
+            .list_image_years(self.filter.date_field)
+            .unwrap_or_default();
         self.stats = self.db.get_library_stats().unwrap_or_default();
         self.reload_images(cx);
     }
@@ -663,6 +667,7 @@ impl MistDeckApp {
         if self.color_picker_open {
             self.menu_open = false;
             self.display_menu_open = false;
+            self.date_filter_open = false;
             self.tag_picker_mode = None;
             self.card_context_menu = None;
             self.group_context_menu = None;
@@ -976,6 +981,9 @@ impl MistDeckApp {
             cx.notify();
         } else if self.color_picker_open {
             self.color_picker_open = false;
+            cx.notify();
+        } else if self.date_filter_open {
+            self.date_filter_open = false;
             cx.notify();
         } else if self.menu_open {
             self.menu_open = false;

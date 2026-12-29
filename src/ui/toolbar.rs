@@ -4,8 +4,8 @@ use gpui::{
 };
 
 use super::icons::{
-    ICON_DISPLAY_SVG, ICON_EYEDROPPER_SVG, ICON_FILTER_SVG, ICON_INSPECTOR_SVG, ICON_TAG_SVG,
-    app_icon_image, icon_svg,
+    ICON_CALENDAR_SVG, ICON_DISPLAY_SVG, ICON_EYEDROPPER_SVG, ICON_FILTER_SVG, ICON_INSPECTOR_SVG,
+    ICON_TAG_SVG, app_icon_image, icon_svg,
 };
 use super::{MistDeckApp, TagPickerMode, theme};
 
@@ -85,6 +85,7 @@ impl MistDeckApp {
                         this.menu_open = !this.menu_open;
                         if this.menu_open {
                             this.display_menu_open = false;
+                            this.date_filter_open = false;
                             this.tag_picker_mode = None;
                         }
                         cx.notify();
@@ -149,6 +150,7 @@ impl MistDeckApp {
                                     this.display_menu_open = !this.display_menu_open;
                                     if this.display_menu_open {
                                         this.menu_open = false;
+                                        this.date_filter_open = false;
                                         this.tag_picker_mode = None;
                                     }
                                     cx.notify();
@@ -270,6 +272,12 @@ impl MistDeckApp {
         } else {
             lang.fmt_tag_btn_count(active_tags.len())
         };
+        let active_date_filter = self.filter.date_filter;
+        let date_btn_bounds = self.date_filter_btn_bounds.clone();
+        let date_btn_active = self.date_filter_open || active_date_filter.is_some();
+        let date_btn_label = active_date_filter
+            .map(|df| df.label(lang))
+            .unwrap_or_else(|| s.filter_date.to_string());
 
         div()
             .flex()
@@ -482,6 +490,7 @@ impl MistDeckApp {
                                 this.tag_picker_mode = next;
                                 if next.is_some() {
                                     this.color_picker_open = false;
+                                    this.date_filter_open = false;
                                     this.menu_open = false;
                                     this.display_menu_open = false;
                                     this.card_context_menu = None;
@@ -513,6 +522,77 @@ impl MistDeckApp {
                             filter_chip("filter-tag-clear", "×", false).on_click(cx.listener(
                                 |this, _, _, cx| {
                                     this.filter.tag_ids.clear();
+                                    this.reload_images(cx);
+                                },
+                            )),
+                        )
+                    }),
+            )
+            // Date filter popup trigger
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_1()
+                    .child(
+                        div()
+                            .id("btn-date-filter")
+                            .relative()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
+                            .px_2()
+                            .py_0p5()
+                            .rounded_sm()
+                            .cursor_pointer()
+                            .whitespace_nowrap()
+                            .bg(if date_btn_active {
+                                rgb(theme::BG_SELECTED)
+                            } else {
+                                rgb(theme::BG_CHIP)
+                            })
+                            .border_1()
+                            .border_color(if date_btn_active {
+                                rgb(theme::BORDER_ACTIVE)
+                            } else {
+                                rgb(theme::BORDER_SUBTLE)
+                            })
+                            .text_color(if date_btn_active {
+                                rgb(theme::TEXT_PRIMARY)
+                            } else {
+                                rgb(theme::TEXT_SECONDARY)
+                            })
+                            .hover(|s| s.bg(rgb(theme::BG_CHIP_HOVER)))
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.open_date_filter_popup(cx);
+                            }))
+                            .child(
+                                canvas(
+                                    move |bounds, _, _| date_btn_bounds.set(bounds),
+                                    |_, _, _, _| {},
+                                )
+                                .absolute()
+                                .inset_0(),
+                            )
+                            .child(icon_svg(
+                                ICON_CALENDAR_SVG,
+                                12.5,
+                                if date_btn_active {
+                                    theme::TEXT_PRIMARY
+                                } else {
+                                    theme::TEXT_SECONDARY
+                                },
+                            ))
+                            .child(date_btn_label),
+                    )
+                    .when(active_date_filter.is_some(), |el| {
+                        el.child(
+                            filter_chip("filter-date-clear", "×", false).on_click(cx.listener(
+                                |this, _, _, cx| {
+                                    this.filter.date_filter = None;
                                     this.reload_images(cx);
                                 },
                             )),

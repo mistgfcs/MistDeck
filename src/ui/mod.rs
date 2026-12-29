@@ -1,5 +1,6 @@
 mod actions;
 mod auto_import_dialog;
+mod date_filter_popup;
 mod dialogs;
 mod drag;
 mod folder_manager;
@@ -40,9 +41,10 @@ use crate::db::{AppPaths, Database};
 use crate::i18n::Language;
 use crate::importer::{ImportPhase, ImportUpdate};
 use crate::model::{
-    CameraSyncSettings, DateField, DateGranularity, DiskFolderEntry, FilterState, Folder,
-    ImageRecord, LibraryStats, ManageViewTab, SavedWindowMode, SortBy, Tag, TagGroup,
-    TagGroupFilter, ViewMode, WatchFolder, WindowGeometry, parse_hex_rgb, rgb_to_hsv,
+    CameraSyncSettings, DateField, DateFilter, DateFilterOp, DateGranularity, DiskFolderEntry,
+    FilterState, Folder, ImageRecord, LibraryStats, ManageViewTab, PartialDate, SavedWindowMode,
+    SortBy, Tag, TagGroup, TagGroupFilter, ViewMode, WatchFolder, WindowGeometry, parse_hex_rgb,
+    rgb_to_hsv,
 };
 use image_cache::LruImageCache;
 use scrollbar::ScrollbarDrag;
@@ -154,6 +156,7 @@ pub struct MistDeckApp {
     pub tags: Vec<Tag>,
     pub tag_groups: Vec<TagGroup>,
     pub extensions: Vec<String>,
+    pub available_years: Vec<i32>,
     pub stats: LibraryStats,
 
     pub filter: FilterState,
@@ -192,6 +195,10 @@ pub struct MistDeckApp {
     pub display_menu_open: bool,
     pub inspector_group_picker_open: bool,
     pub color_picker_open: bool,
+    pub date_filter_open: bool,
+    pub date_filter_btn_bounds: Rc<Cell<Bounds<Pixels>>>,
+    pub date_filter_draft: DateFilter,
+    pub date_filter_editing_end: bool,
     pub tag_picker_mode: Option<TagPickerMode>,
     pub tag_picker_btn_bounds: Rc<Cell<Bounds<Pixels>>>,
     pub inspector_tag_btn_bounds: Rc<Cell<Bounds<Pixels>>>,
@@ -584,6 +591,7 @@ impl MistDeckApp {
             tags: Vec::new(),
             tag_groups: Vec::new(),
             extensions: Vec::new(),
+            available_years: Vec::new(),
             stats: LibraryStats::default(),
             filter: initial_filter,
             view_mode: display.view_mode,
@@ -617,6 +625,18 @@ impl MistDeckApp {
             display_menu_open: false,
             inspector_group_picker_open: false,
             color_picker_open: false,
+            date_filter_open: false,
+            date_filter_btn_bounds: Rc::new(Cell::new(Bounds::default())),
+            date_filter_draft: DateFilter {
+                op: DateFilterOp::OnOrAfter,
+                start: PartialDate {
+                    year: chrono::Datelike::year(&chrono::Local::now()),
+                    month: None,
+                    day: None,
+                },
+                end: None,
+            },
+            date_filter_editing_end: false,
             tag_picker_mode: None,
             tag_picker_btn_bounds: Rc::new(Cell::new(Bounds::default())),
             inspector_tag_btn_bounds: Rc::new(Cell::new(Bounds::default())),
@@ -963,6 +983,10 @@ impl Render for MistDeckApp {
 
         if self.color_picker_open {
             root = root.child(self.render_color_picker_menu(cx));
+        }
+
+        if self.date_filter_open {
+            root = root.child(self.render_date_filter_popup(window, cx));
         }
 
         if let Some(mode) = self.tag_picker_mode {

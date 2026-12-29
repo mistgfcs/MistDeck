@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use chrono::{Datelike, Local, TimeZone};
+use chrono::{Datelike, Local, NaiveDate, TimeZone};
 
 use crate::i18n::Language;
 
@@ -448,6 +448,150 @@ pub enum SmartFilter {
     Folder(i64),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum DateFilterOp {
+    #[default]
+    OnOrAfter,
+    OnOrBefore,
+    Exact,
+    Between,
+}
+
+impl DateFilterOp {
+    pub const ALL: [DateFilterOp; 4] = [
+        DateFilterOp::OnOrAfter,
+        DateFilterOp::OnOrBefore,
+        DateFilterOp::Exact,
+        DateFilterOp::Between,
+    ];
+
+    pub fn label(self, lang: Language) -> &'static str {
+        let s = lang.s();
+        match self {
+            DateFilterOp::OnOrAfter => s.df_op_after,
+            DateFilterOp::OnOrBefore => s.df_op_before,
+            DateFilterOp::Exact => s.df_op_exact,
+            DateFilterOp::Between => s.df_op_between,
+        }
+    }
+}
+
+pub fn days_in_month(year: i32, month: u32) -> u32 {
+    let m = month.clamp(1, 12);
+    let next_year = if m == 12 { year + 1 } else { year };
+    let next_month = if m == 12 { 1 } else { m + 1 };
+    let first_of_next = NaiveDate::from_ymd_opt(next_year, next_month, 1);
+    let first_of_cur = NaiveDate::from_ymd_opt(year, m, 1);
+    match (first_of_cur, first_of_next) {
+        (Some(c), Some(n)) => (n - c).num_days().max(28) as u32,
+        _ => 31,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PartialDate {
+    pub year: i32,
+    pub month: Option<u32>,
+    pub day: Option<u32>,
+}
+
+impl PartialDate {
+    pub fn clamped(self) -> Self {
+        let year = self.year.clamp(1900, 2100);
+        let month = self.month.map(|m| m.clamp(1, 12));
+        let day = month.and_then(|m| self.day.map(|d| d.clamp(1, days_in_month(year, m))));
+        Self { year, month, day }
+    }
+
+    pub fn min_date(self) -> NaiveDate {
+        let c = self.clamped();
+        let m = c.month.unwrap_or(1);
+        let d = c.day.unwrap_or(1);
+        NaiveDate::from_ymd_opt(c.year, m, d).unwrap_or(NaiveDate::MIN)
+    }
+
+    pub fn max_date(self) -> NaiveDate {
+        let c = self.clamped();
+        let m = c.month.unwrap_or(12);
+        let d = c.day.unwrap_or_else(|| days_in_month(c.year, m));
+        NaiveDate::from_ymd_opt(c.year, m, d).unwrap_or(NaiveDate::MAX)
+    }
+
+    pub fn format_short(self) -> String {
+        let c = self.clamped();
+        match (c.month, c.day) {
+            (Some(m), Some(d)) => format!("{:04}-{:02}-{:02}", c.year, m, d),
+            (Some(m), None) => format!("{:04}-{:02}", c.year, m),
+            (None, _) => format!("{:04}", c.year),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct DateFilter {
+    pub op: DateFilterOp,
+    pub start: PartialDate,
+    pub end: Option<PartialDate>,
+}
+
+impl DateFilter {
+    pub fn date_bounds(self) -> (Option<NaiveDate>, Option<NaiveDate>) {
+        match self.op {
+            DateFilterOp::OnOrAfter => (Some(self.start.min_date()), None),
+            DateFilterOp::OnOrBefore => (None, Some(self.start.max_date())),
+            DateFilterOp::Exact => (Some(self.start.min_date()), Some(self.start.max_date())),
+            DateFilterOp::Between => {
+                let end = self.end.unwrap_or(self.start);
+                let lo = self.start.min_date().min(end.min_date());
+                let hi = self.start.max_date().max(end.max_date());
+                (Some(lo), Some(hi))
+            }
+        }
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn matches_local_date(self, date: NaiveDate) -> bool {
+        let (min_d, max_d) = self.date_bounds();
+        if let Some(lo) = min_d
+            && date < lo
+        {
+            return false;
+        }
+        if let Some(hi) = max_d
+            && date > hi
+        {
+            return false;
+        }
+        true
+    }
+
+    pub fn label(self, lang: Language) -> String {
+        let start = self.start.format_short();
+        match (self.op, lang) {
+            (DateFilterOp::OnOrAfter, Language::Ja) => format!("{start} 以降"),
+            (DateFilterOp::OnOrAfter, Language::En) => format!("≥ {start}"),
+            (DateFilterOp::OnOrBefore, Language::Ja) => format!("{start} 以前"),
+            (DateFilterOp::OnOrBefore, Language::En) => format!("≤ {start}"),
+            (DateFilterOp::Exact, _) => start,
+            (DateFilterOp::Between, Language::Ja) => {
+                let end = self.end.unwrap_or(self.start).format_short();
+                format!("{start} 〜 {end}")
+            }
+            (DateFilterOp::Between, Language::En) => {
+                let end = self.end.unwrap_or(self.start).format_short();
+                format!("{start} – {end}")
+            }
+        }
+    }
+}
+
+pub fn timestamp_to_local_date(ts: i64) -> Option<NaiveDate> {
+    if ts <= 0 {
+        return None;
+    }
+    Local.timestamp_opt(ts, 0).single().map(|dt| dt.date_naive())
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct FilterState {
     pub smart: SmartFilter,
@@ -457,6 +601,7 @@ pub struct FilterState {
     pub ext_filter: Option<String>,
     pub color_filter: Option<(u8, u8, u8)>,
     pub color_tolerance: f32,
+    pub date_filter: Option<DateFilter>,
     pub sort: SortBy,
     pub date_field: DateField,
     pub hide_subgroups: bool,
@@ -472,6 +617,7 @@ impl Default for FilterState {
             ext_filter: None,
             color_filter: None,
             color_tolerance: 135.0,
+            date_filter: None,
             sort: SortBy::DateDesc,
             date_field: DateField::Effective,
             hide_subgroups: false,
@@ -486,6 +632,7 @@ impl FilterState {
             || self.min_rating > 0
             || self.ext_filter.is_some()
             || self.color_filter.is_some()
+            || self.date_filter.is_some()
     }
 
     pub fn clear_refinements(&mut self) {
@@ -494,6 +641,7 @@ impl FilterState {
         self.min_rating = 0;
         self.ext_filter = None;
         self.color_filter = None;
+        self.date_filter = None;
     }
 }
 
@@ -886,5 +1034,88 @@ mod tests {
         assert_eq!(parse_hex_rgb("ff00aa"), Some((0xFF, 0x00, 0xAA)));
         assert_eq!(parse_hex_rgb("#12345"), None);
         assert_eq!(parse_hex_rgb("zzzzzz"), None);
+    }
+
+    #[test]
+    fn date_filter_year_month_day_and_operators() {
+        assert_eq!(days_in_month(2024, 2), 29);
+        assert_eq!(days_in_month(2025, 2), 28);
+        assert_eq!(days_in_month(2025, 4), 30);
+        assert_eq!(days_in_month(2025, 12), 31);
+
+        // Day cleared when month is None; day clamped when exceeding month length.
+        let clamped_no_month = PartialDate {
+            year: 2025,
+            month: None,
+            day: Some(15),
+        }
+        .clamped();
+        assert_eq!(clamped_no_month.day, None);
+        let clamped_feb = PartialDate {
+            year: 2025,
+            month: Some(2),
+            day: Some(31),
+        }
+        .clamped();
+        assert_eq!(clamped_feb.day, Some(28));
+
+        let d = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).unwrap();
+
+        let after_2025_03 = DateFilter {
+            op: DateFilterOp::OnOrAfter,
+            start: PartialDate {
+                year: 2025,
+                month: Some(3),
+                day: None,
+            },
+            end: None,
+        };
+        assert!(!after_2025_03.matches_local_date(d(2025, 2, 28)));
+        assert!(after_2025_03.matches_local_date(d(2025, 3, 1)));
+        assert!(after_2025_03.matches_local_date(d(2026, 1, 1)));
+
+        let before_2024 = DateFilter {
+            op: DateFilterOp::OnOrBefore,
+            start: PartialDate {
+                year: 2024,
+                month: None,
+                day: None,
+            },
+            end: None,
+        };
+        assert!(before_2024.matches_local_date(d(2024, 12, 31)));
+        assert!(!before_2024.matches_local_date(d(2025, 1, 1)));
+
+        let exact_day = DateFilter {
+            op: DateFilterOp::Exact,
+            start: PartialDate {
+                year: 2025,
+                month: Some(6),
+                day: Some(15),
+            },
+            end: None,
+        };
+        assert!(!exact_day.matches_local_date(d(2025, 6, 14)));
+        assert!(exact_day.matches_local_date(d(2025, 6, 15)));
+        assert!(!exact_day.matches_local_date(d(2025, 6, 16)));
+
+        // Reversed between bounds are normalized cleanly.
+        let between = DateFilter {
+            op: DateFilterOp::Between,
+            start: PartialDate {
+                year: 2025,
+                month: Some(10),
+                day: None,
+            },
+            end: Some(PartialDate {
+                year: 2024,
+                month: Some(5),
+                day: None,
+            }),
+        };
+        assert!(!between.matches_local_date(d(2024, 4, 30)));
+        assert!(between.matches_local_date(d(2024, 5, 1)));
+        assert!(between.matches_local_date(d(2025, 10, 31)));
+        assert!(!between.matches_local_date(d(2025, 11, 1)));
     }
 }

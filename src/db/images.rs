@@ -5,8 +5,8 @@ use anyhow::Result;
 use rusqlite::{OptionalExtension, params};
 
 use crate::model::{
-    ColorSwatch, ExifInfo, FilterState, ImageRecord, LibraryStats, SmartFilter, SortBy,
-    color_distance_sq, effective_timestamp, is_raw_image_ext,
+    ColorSwatch, DateField, ExifInfo, FilterState, ImageRecord, LibraryStats, SmartFilter, SortBy,
+    color_distance_sq, effective_timestamp, is_raw_image_ext, timestamp_to_local_date,
 };
 
 use super::{Database, NewImageInput, ThumbUpdate, now_unix_secs};
@@ -585,6 +585,7 @@ impl Database {
         let search_lower = filter.search.trim().to_lowercase();
         let ext_lower = filter.ext_filter.as_ref().map(|e| e.to_ascii_lowercase());
         let tol_sq = filter.color_tolerance * filter.color_tolerance;
+        let date_bounds = filter.date_filter.map(|df| df.date_bounds());
 
         images.retain(|img| {
             // Smart / folder filter
@@ -649,6 +650,17 @@ impl Database {
                 }
             }
 
+            // Date filter (year / month / day with on/after, on/before, exact, between)
+            if let Some((min_d, max_d)) = date_bounds {
+                let ts = effective_timestamp(img, filter.date_field);
+                let Some(img_date) = timestamp_to_local_date(ts) else {
+                    return false;
+                };
+                if min_d.is_some_and(|lo| img_date < lo) || max_d.is_some_and(|hi| img_date > hi) {
+                    return false;
+                }
+            }
+
             // Search filter (title, file_name, annotation, source_url, tags)
             if !search_lower.is_empty() {
                 let in_meta = img.title.to_lowercase().contains(&search_lower)
@@ -700,6 +712,39 @@ impl Database {
         });
 
         Ok(images)
+    }
+
+    pub fn list_image_years(&self, field: DateField) -> Result<Vec<i32>> {
+        use chrono::Datelike;
+
+        let mut stmt = self
+            .conn
+            .prepare("SELECT taken_at, created_at, modified_at, imported_at FROM images")?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, Option<i64>>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+
+        let mut years: HashSet<i32> = HashSet::new();
+        for (taken_at, created_at, modified_at, imported_at) in rows {
+            let ts = match field {
+                DateField::Effective => taken_at.unwrap_or_else(|| created_at.min(modified_at)),
+                DateField::Imported => imported_at,
+                DateField::Modified => modified_at,
+            };
+            if let Some(d) = timestamp_to_local_date(ts) {
+                years.insert(d.year());
+            }
+        }
+        let mut sorted: Vec<i32> = years.into_iter().collect();
+        sorted.sort_unstable_by(|a, b| b.cmp(a));
+        Ok(sorted)
     }
 
     pub fn get_library_stats(&self) -> Result<LibraryStats> {

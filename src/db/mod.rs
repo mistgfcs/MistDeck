@@ -845,4 +845,116 @@ mod tests {
         assert_eq!(without_sub.len(), 1);
         assert_eq!(without_sub[0].id, i1);
     }
+
+    #[test]
+    fn date_filter_queries_by_year_month_day_and_range() {
+        use crate::model::{DateFilter, DateFilterOp, PartialDate};
+        use chrono::{Local, TimeZone};
+
+        let (_dir, mut db) = temp_db();
+        let ts = |y, m, d| {
+            Local
+                .with_ymd_and_hms(y, m, d, 12, 0, 0)
+                .single()
+                .unwrap()
+                .timestamp()
+        };
+        let mk = |name: &str, taken_at: i64| NewImageInput {
+            file_path: format!("C:/pics/{name}"),
+            file_name: name.to_string(),
+            title: name.to_string(),
+            ext: "jpg".to_string(),
+            file_size: 100,
+            width: 100,
+            height: 100,
+            taken_at: Some(taken_at),
+            created_at: taken_at,
+            modified_at: taken_at,
+            thumb_path: None,
+            exif: ExifInfo::default(),
+            colors: Vec::new(),
+        };
+        let id_2023 = db.upsert_image(&mk("2023.jpg", ts(2023, 8, 20))).unwrap();
+        let id_2024_may = db.upsert_image(&mk("2024_may.jpg", ts(2024, 5, 10))).unwrap();
+        let id_2025_jan = db.upsert_image(&mk("2025_jan.jpg", ts(2025, 1, 5))).unwrap();
+        let id_2025_jun = db.upsert_image(&mk("2025_jun.jpg", ts(2025, 6, 15))).unwrap();
+
+        assert_eq!(
+            db.list_image_years(DateField::Effective).unwrap(),
+            vec![2025, 2024, 2023]
+        );
+
+        let after_2025 = db
+            .query_images(&FilterState {
+                date_filter: Some(DateFilter {
+                    op: DateFilterOp::OnOrAfter,
+                    start: PartialDate {
+                        year: 2025,
+                        month: None,
+                        day: None,
+                    },
+                    end: None,
+                }),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(after_2025.len(), 2);
+
+        let before_2024_05 = db
+            .query_images(&FilterState {
+                date_filter: Some(DateFilter {
+                    op: DateFilterOp::OnOrBefore,
+                    start: PartialDate {
+                        year: 2024,
+                        month: Some(5),
+                        day: None,
+                    },
+                    end: None,
+                }),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(before_2024_05.len(), 2);
+
+        let exact_day = db
+            .query_images(&FilterState {
+                date_filter: Some(DateFilter {
+                    op: DateFilterOp::Exact,
+                    start: PartialDate {
+                        year: 2025,
+                        month: Some(6),
+                        day: Some(15),
+                    },
+                    end: None,
+                }),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(exact_day.len(), 1);
+        assert_eq!(exact_day[0].id, id_2025_jun);
+
+        let between = db
+            .query_images(&FilterState {
+                date_filter: Some(DateFilter {
+                    op: DateFilterOp::Between,
+                    start: PartialDate {
+                        year: 2024,
+                        month: Some(1),
+                        day: None,
+                    },
+                    end: Some(PartialDate {
+                        year: 2025,
+                        month: Some(2),
+                        day: None,
+                    }),
+                }),
+                ..Default::default()
+            })
+            .unwrap();
+        let ids: Vec<i64> = between.iter().map(|i| i.id).collect();
+        assert!(ids.contains(&id_2024_may));
+        assert!(ids.contains(&id_2025_jan));
+        assert!(!ids.contains(&id_2023));
+        assert!(!ids.contains(&id_2025_jun));
+    }
 }
